@@ -28,7 +28,7 @@ Each developer owns the Blazor pages, business services, EF Core configuration, 
 - [x] Protect staff account creation and role assignment with administrator authorization.
 - [x] Build management pages for departments, specialties and doctors.
 - [x] Implement weekly availability, slot duration and leave management. Expose schedule data to Developer 2.
-- [ ] Coordinate EF Core migrations and verify that a fresh LocalDB database can be created and seeded.
+- [x] Coordinate EF Core migrations and verify that a fresh LocalDB database can be created and seeded.
 
 **Three unit tests** — Reject reversed working hours, overlapping availability periods and invalid leave dates.
 
