@@ -69,3 +69,45 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+:root {
+    --portal-blue: #2563eb;
+    --portal-teal: #006a61;
+    --portal-canvas: #f8fafc;
+    --portal-text: #1e293b;
+    --portal-border: #cbd5e1;
+}
+
+body {
+    background: var(--portal-canvas);
+    color: var(--portal-text);
+    font-family: Inter, system-ui, sans-serif;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--portal-blue);
+    --bs-btn-border-color: var(--portal-blue);
+    --bs-btn-hover-bg: #1d4ed8;
+    --bs-btn-hover-border-color: #1d4ed8;
+}
+
+.portal-panel,
+.portal-welcome {
+    background: #fff;
+    border: 1px solid var(--portal-border);
+    border-radius: .875rem;
+    padding: clamp(1rem, 3vw, 2rem);
+}
+
+.portal-welcome {
+    border-top: .25rem solid var(--portal-teal);
+}
+
+.portal-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+}
+
+.portal-panel h2 {
+    font-size: 1.25rem;
+}

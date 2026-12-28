@@ -1,0 +1,121 @@
+@page "/admin/availability"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Administration
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@inject AdminService Admin
+@inject ILogger<AvailabilityManagement> Logger
+
+<PageTitle>Availability</PageTitle>
+<h1>Availability</h1>
+
+@if (message is not null)
+{
+    <p role="alert" class="alert alert-info">@message</p>
+}
+
+<EditForm Model="form" OnValidSubmit="SaveAsync" class="d-flex flex-wrap gap-2 align-items-end mb-4">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <label>Doctor
+        <InputSelect class="form-select" @bind-Value="form.DoctorId">
+            <option value="0">Select doctor</option>
+            @foreach (var doctor in doctors) { <option value="@doctor.Id">@doctor.User.Email</option> }
+        </InputSelect>
+    </label>
+    <label>Weekday
+        <InputSelect class="form-select" @bind-Value="form.Day">
+            @foreach (var day in Enum.GetValues<DayOfWeek>()) { <option value="@day">@day</option> }
+        </InputSelect>
+    </label>
+    <label>Start time <InputDate class="form-control" Type="InputDateType.Time" @bind-Value="form.StartTime" /></label>
+    <label>End time <InputDate class="form-control" Type="InputDateType.Time" @bind-Value="form.EndTime" /></label>
+    <label>Slot minutes <InputNumber class="form-control" @bind-Value="form.SlotMinutes" /></label>
+    <button class="btn btn-primary" disabled="@busy">@(form.Id == 0 ? "Add working period" : "Save changes")</button>
+    @if (form.Id != 0)
+    {
+        <button type="button" class="btn btn-secondary" @onclick="Reset">Cancel edit</button>
+    }
+</EditForm>
+
+<AdminList TItem="Availability" Items="rows" Label="Describe">
+    <RowActions Context="row">
+        <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => Edit(row)">Edit</button>
+        @if (pendingDelete == row.Id)
+        {
+            <button class="btn btn-sm btn-danger" disabled="@busy" @onclick="() => DeleteAsync(row.Id)">Confirm delete</button>
+            <button class="btn btn-sm btn-secondary" @onclick="() => pendingDelete = null">Cancel</button>
+        }
+        else
+        {
+            <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => pendingDelete = row.Id">Delete</button>
+        }
+    </RowActions>
+</AdminList>
+
+@code {
+    private Availability form = new();
+    private List<Availability> rows = [];
+    private List<Doctor> doctors = [];
+    private bool busy;
+    private int? pendingDelete;
+    private string? message;
+
+    protected override async Task OnInitializedAsync() => await RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        rows = await Admin.ReadAsync(db => db.Availability.AsNoTracking().Include(a => a.Doctor).ThenInclude(d => d.User).ToListAsync());
+        doctors = await Admin.ReadAsync(db => db.Doctors.AsNoTracking().Include(d => d.User).OrderBy(d => d.User.Email).ToListAsync());
+    }
+
+    private static string Describe(Availability row) => $"{row.Doctor.User.Email} · {row.Day} · {row.StartTime:t}–{row.EndTime:t} · {row.SlotMinutes} min";
+
+    private void Edit(Availability row)
+    {
+        pendingDelete = null;
+        form = new() { Id = row.Id, DoctorId = row.DoctorId, Day = row.Day, StartTime = row.StartTime, EndTime = row.EndTime, SlotMinutes = row.SlotMinutes };
+
+    }
+
+    private void Reset()
+    {
+        form = new();
+
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        await Admin.SaveAvailabilityAsync(form);
+        Reset();
+        await LoadAsync();
+        message = "Saved.";
+    });
+
+    private Task DeleteAsync(int id) => RunAsync(async () =>
+    {
+        await Admin.DeleteAvailabilityAsync(id);
+        pendingDelete = null;
+        if (form.Id == id) Reset();
+        await LoadAsync();
+        message = "Deleted.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try { await action(); }
+        catch (ValidationException ex) { message = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Administration request failed.");
+            message = "The request failed. Check for duplicate entries or linked records and try again.";
+        }
+        finally { busy = false; }
+    }
+}
