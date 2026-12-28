@@ -1,0 +1,259 @@
+@page "/clinical/consultations"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor,Admin,Patient")]
+@inject IConsultationService ConsultationsService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+@inject ILogger<Consultations> Logger
+
+<PageTitle>Consultations</PageTitle>
+
+<h1>Consultations</h1>
+<p class="text-muted">Clinical history for authorized staff and for the signed-in patient.</p>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@if (actor?.Role == ClinicalRole.Doctor)
+{
+    <section class="card mb-4">
+        <div class="card-body">
+            <h2 class="h5">Confirmed appointments waiting for a consultation</h2>
+            @if (waiting.Count == 0)
+            {
+                <p class="mb-0">No confirmed appointments are waiting.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>When (UTC)</th>
+                                <th>Patient</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var appointment in waiting)
+                            {
+                                <tr>
+                                    <td>@appointment.ScheduledAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>@appointment.PatientName</td>
+                                    <td class="text-end">
+                                        <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => Open(appointment.AppointmentId)">
+                                            Open consultation
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+<form class="row g-2 align-items-end mb-3" @onsubmit="Search" @onsubmit:preventDefault>
+    <div class="col-12 col-md-4">
+        <label class="form-label" for="clinical-search">Search</label>
+        <input id="clinical-search" class="form-control" @bind="search" placeholder="Patient, doctor, diagnosis, or appointment id" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="clinical-status">Status</label>
+        <select id="clinical-status" class="form-select" @bind="status">
+            <option value="">All</option>
+            <option value="InProgress">In progress</option>
+            <option value="Completed">Completed</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="clinical-sort">Sort</label>
+        <select id="clinical-sort" class="form-select" @bind="sort">
+            <option value="date">Appointment date</option>
+            <option value="patient">Patient</option>
+            <option value="status">Status</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="form-check mt-4">
+            <input id="clinical-desc" class="form-check-input" type="checkbox" @bind="descending" />
+            <label class="form-check-label" for="clinical-desc">Descending</label>
+        </div>
+        @if (actor?.Role == ClinicalRole.Doctor)
+        {
+            <div class="form-check">
+                <input id="clinical-mine" class="form-check-input" type="checkbox" @bind="mineOnly" />
+                <label class="form-check-label" for="clinical-mine">My patients only</label>
+            </div>
+        }
+    </div>
+    <div class="col-6 col-md-2">
+        <button class="btn btn-primary w-100" type="submit">Apply</button>
+    </div>
+</form>
+
+@if (result is null)
+{
+    <p>Loading consultations…</p>
+}
+else if (result.Items.Count == 0)
+{
+    <p>No consultations match this filter.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>When (UTC)</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Diagnosis</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in result.Items)
+                {
+                    <tr>
+                        <td>@item.AppointmentAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@item.PatientName</td>
+                        <td>@item.DoctorName</td>
+                        <td>@(string.IsNullOrWhiteSpace(item.Diagnosis) ? "—" : item.Diagnosis)</td>
+                        <td>@item.Status</td>
+                        <td class="text-end">
+                            <a class="btn btn-outline-primary btn-sm" href="@($"clinical/consultations/{item.Id}")">Open</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page <= 1)" @onclick="Previous">Previous</button>
+        <span>Page @result.Page of @result.TotalPages (@result.TotalCount)</span>
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page >= result.TotalPages)" @onclick="Next">Next</button>
+    </div>
+}
+
+@code {
+    private ClinicalActor? actor;
+    private PagedResult<ConsultationSummary>? result;
+    private IReadOnlyList<AppointmentSnapshot> waiting = [];
+    private string search = "";
+    private string status = "";
+    private string sort = "date";
+    private bool descending = true;
+    private bool mineOnly = true;
+    private int page = 1;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        actor = await CurrentActorAsync();
+        if (actor is null)
+            return;
+
+        await LoadWaiting();
+        await Load();
+    }
+
+    private async Task Search()
+    {
+        page = 1;
+        await Load();
+    }
+
+    private async Task Previous()
+    {
+        page--;
+        await Load();
+    }
+
+    private async Task Next()
+    {
+        page++;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (actor is null)
+            return;
+
+        error = null;
+        try
+        {
+            ConsultationStatus? parsed = Enum.TryParse<ConsultationStatus>(status, out var value) ? value : null;
+            result = await ConsultationsService.SearchAsync(
+                new ConsultationQuery(search, parsed, sort, descending, mineOnly, page, 8),
+                actor);
+            page = result.Page;
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to list consultations.");
+            error = "Consultations could not be loaded. Try again.";
+        }
+    }
+
+    private async Task LoadWaiting()
+    {
+        if (actor is null)
+            return;
+
+        try
+        {
+            waiting = await ConsultationsService.GetWaitingAppointmentsAsync(actor);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to list waiting appointments.");
+            error = "Waiting appointments could not be loaded.";
+        }
+    }
+
+    private async Task Open(int appointmentId)
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        try
+        {
+            var id = await ConsultationsService.OpenFromAppointmentAsync(appointmentId, actor);
+            Navigation.NavigateTo($"clinical/consultations/{id}");
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to open appointment {AppointmentId}.", appointmentId);
+            error = "The consultation could not be opened. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<ClinicalActor?> CurrentActorAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        return state.User.Identity?.IsAuthenticated == true ? ClinicalActor.From(state.User) : null;
+    }
+}

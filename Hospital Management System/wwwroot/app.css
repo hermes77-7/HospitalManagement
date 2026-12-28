@@ -24,6 +24,17 @@ h1:focus {
     outline: none;
 }
 
+@media print {
+    .sidebar, .top-row, #blazor-error-ui, .no-print {
+        display: none !important;
+    }
+
+    .page, main {
+        display: block !important;
+        width: 100% !important;
+    }
+}
+
 .valid.modified:not([type=checkbox]) {
     outline: 1px solid #26b050;
 }

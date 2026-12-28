@@ -5,3 +5,11 @@
 <h1>Hello, world!</h1>
 
 Welcome to your new app.
+
+<AuthorizeView Roles="Doctor,Admin">
+    <p><a href="clinical/consultations">Consultations, prescriptions, and laboratory requests</a></p>
+</AuthorizeView>
+<AuthorizeView Roles="Patient">
+    <p><a href="clinical/consultations">Your consultation history</a></p>
+    <p><a href="clinical/my-prescriptions">Your prescriptions</a></p>
+</AuthorizeView>

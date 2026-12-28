@@ -1,0 +1,223 @@
+@page "/clinical/labs"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor,Admin")]
+@inject ILabTestService Labs
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<LabWorklist> Logger
+
+<PageTitle>Laboratory</PageTitle>
+
+<h1>Laboratory</h1>
+<p class="text-muted">Request status stays with the consultation. Doctors record results here.</p>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-success" role="alert">@message</div>
+}
+
+<form class="row g-2 align-items-end mb-3" @onsubmit="Search" @onsubmit:preventDefault>
+    <div class="col-12 col-md-5">
+        <label class="form-label" for="lab-search">Search</label>
+        <input id="lab-search" class="form-control" @bind="search" placeholder="Patient or test name" />
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label" for="lab-filter">Status</label>
+        <select id="lab-filter" class="form-select" @bind="status">
+            <option value="">All</option>
+            <option value="Requested">Requested</option>
+            <option value="InProgress">In progress</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <button class="btn btn-primary w-100" type="submit">Apply</button>
+    </div>
+</form>
+
+@if (result is null)
+{
+    <p>Loading laboratory tests…</p>
+}
+else if (result.Items.Count == 0)
+{
+    <p>No laboratory tests match this filter.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Requested (UTC)</th>
+                    <th>Patient</th>
+                    <th>Test</th>
+                    <th>Status</th>
+                    <th>Result</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in result.Items)
+                {
+                    <tr>
+                        <td>@item.RequestedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@item.PatientName</td>
+                        <td>@item.TestName</td>
+                        <td>@item.Status</td>
+                        <td>@(string.IsNullOrWhiteSpace(item.Result) ? "—" : item.Result)</td>
+                        <td class="text-end">
+                            <a class="btn btn-outline-secondary btn-sm" href="@($"clinical/consultations/{item.ConsultationId}")">Chart</a>
+                            @if (item.Status is not LabTestStatus.Completed and not LabTestStatus.Cancelled)
+                            {
+                                <button class="btn btn-outline-primary btn-sm" @onclick="() => Select(item)">Record</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 align-items-center mb-4">
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page <= 1)" @onclick="Previous">Previous</button>
+        <span>Page @result.Page of @result.TotalPages (@result.TotalCount)</span>
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page >= result.TotalPages)" @onclick="Next">Next</button>
+    </div>
+}
+
+@if (selected is not null)
+{
+    <h2 class="h5">Result for @selected.TestName</h2>
+    <EditForm Model="update" OnValidSubmit="Save">
+        <div class="row g-2">
+            <div class="col-12 col-md-3">
+                <label class="form-label" for="work-status">Status</label>
+                <InputSelect id="work-status" class="form-select" @bind-Value="update.Status">
+                    <option value="@LabTestStatus.InProgress">In progress</option>
+                    <option value="@LabTestStatus.Completed">Completed</option>
+                    <option value="@LabTestStatus.Cancelled">Cancelled</option>
+                </InputSelect>
+            </div>
+            <div class="col-12 col-md-5">
+                <label class="form-label" for="work-result">Result</label>
+                <InputText id="work-result" class="form-control" @bind-Value="update.Result" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="work-notes">Notes</label>
+                <InputText id="work-notes" class="form-control" @bind-Value="update.Notes" />
+            </div>
+        </div>
+        <button class="btn btn-primary mt-3" type="submit" disabled="@busy">Save result</button>
+    </EditForm>
+}
+
+@code {
+    private ClinicalActor? actor;
+    private PagedResult<LabWorklistItem>? result;
+    private LabWorklistItem? selected;
+    private ResultModel update = new();
+    private string search = "";
+    private string status = "";
+    private int page = 1;
+    private bool busy;
+    private string? error;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            actor = ClinicalActor.From(state.User);
+        await Load();
+    }
+
+    private async Task Search()
+    {
+        page = 1;
+        await Load();
+    }
+
+    private async Task Previous()
+    {
+        page--;
+        await Load();
+    }
+
+    private async Task Next()
+    {
+        page++;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        if (actor is null)
+            return;
+
+        error = null;
+        try
+        {
+            LabTestStatus? parsed = Enum.TryParse<LabTestStatus>(status, out var value) ? value : null;
+            result = await Labs.SearchAsync(new LabQuery(search, parsed, page, 8), actor);
+            page = result.Page;
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to list laboratory tests.");
+            error = "Laboratory tests could not be loaded. Try again.";
+        }
+    }
+
+    private void Select(LabWorklistItem item)
+    {
+        selected = item;
+        update = new ResultModel { Status = LabTestStatus.Completed, Result = item.Result ?? "" };
+        message = null;
+        error = null;
+    }
+
+    private async Task Save()
+    {
+        if (actor is null || selected is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await Labs.RecordResultAsync(selected.Id, actor, new LabResultUpdate(update.Status, update.Result, update.Notes));
+            message = "Laboratory result saved.";
+            selected = null;
+            await Load();
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to record a laboratory result.");
+            error = "The laboratory result could not be saved. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class ResultModel
+    {
+        public LabTestStatus Status { get; set; } = LabTestStatus.Completed;
+        public string Result { get; set; } = "";
+        public string Notes { get; set; } = "";
+    }
+}

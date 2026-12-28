@@ -1,0 +1,209 @@
+@page "/clinical/medicines"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor,Admin")]
+@inject IMedicineService MedicineCatalog
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<Medicines> Logger
+
+<PageTitle>Medicines</PageTitle>
+
+<h1>Medicines</h1>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-success" role="alert">@message</div>
+}
+
+<form class="row g-2 align-items-end mb-3" @onsubmit="Search" @onsubmit:preventDefault>
+    <div class="col-12 col-md-6">
+        <label class="form-label" for="medicine-search">Search</label>
+        <input id="medicine-search" class="form-control" @bind="search" placeholder="Name, strength, or form" />
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="form-check mt-4">
+            <input id="active-only" class="form-check-input" type="checkbox" @bind="activeOnly" />
+            <label class="form-check-label" for="active-only">Active only</label>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <button class="btn btn-primary w-100" type="submit">Apply</button>
+    </div>
+</form>
+
+@if (result is null)
+{
+    <p>Loading medicines…</p>
+}
+else if (result.Items.Count == 0)
+{
+    <p>No medicines match this filter.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Strength</th>
+                    <th>Form</th>
+                    <th>Price</th>
+                    <th>Active</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var medicine in result.Items)
+                {
+                    <tr>
+                        <td>@medicine.Name</td>
+                        <td>@medicine.Strength</td>
+                        <td>@medicine.Form</td>
+                        <td>USD @medicine.UnitPrice.ToString("0.00")</td>
+                        <td>@(medicine.IsActive ? "Yes" : "No")</td>
+                        <td class="text-end">
+                            <button class="btn btn-outline-primary btn-sm" @onclick="() => Edit(medicine)">Edit</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 align-items-center mb-4">
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page <= 1)" @onclick="Previous">Previous</button>
+        <span>Page @result.Page of @result.TotalPages (@result.TotalCount)</span>
+        <button class="btn btn-outline-secondary btn-sm" disabled="@(result.Page >= result.TotalPages)" @onclick="Next">Next</button>
+    </div>
+}
+
+<h2 class="h5">@(draft.Id == 0 ? "Add a medicine" : "Edit medicine")</h2>
+<EditForm Model="draft" OnValidSubmit="Save">
+    <div class="row g-2">
+        <div class="col-12 col-md-4">
+            <label class="form-label" for="med-name">Name</label>
+            <InputText id="med-name" class="form-control" @bind-Value="draft.Name" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="med-strength">Strength</label>
+            <InputText id="med-strength" class="form-control" @bind-Value="draft.Strength" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="med-form">Form</label>
+            <InputText id="med-form" class="form-control" @bind-Value="draft.Form" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="med-price">Price (USD)</label>
+            <InputNumber id="med-price" class="form-control" @bind-Value="draft.UnitPrice" />
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="form-check mt-4">
+                <InputCheckbox id="med-active" class="form-check-input" @bind-Value="draft.IsActive" />
+                <label class="form-check-label" for="med-active">Active</label>
+            </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+        <button class="btn btn-primary" type="submit" disabled="@busy">Save</button>
+        <button class="btn btn-outline-secondary" type="button" @onclick="Clear">Clear</button>
+    </div>
+</EditForm>
+
+@code {
+    private ClinicalActor? actor;
+    private PagedResult<MedicineSummary>? result;
+    private MedicineDraft draft = new(0, "", "", "", 0, true);
+    private string search = "";
+    private bool activeOnly;
+    private int page = 1;
+    private bool busy;
+    private string? error;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            actor = ClinicalActor.From(state.User);
+        await Load();
+    }
+
+    private async Task Search()
+    {
+        page = 1;
+        await Load();
+    }
+
+    private async Task Previous()
+    {
+        page--;
+        await Load();
+    }
+
+    private async Task Next()
+    {
+        page++;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        error = null;
+        try
+        {
+            result = await MedicineCatalog.SearchAsync(new MedicineQuery(search, activeOnly, page, 8));
+            page = result.Page;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to list medicines.");
+            error = "Medicines could not be loaded. Try again.";
+        }
+    }
+
+    private void Edit(MedicineSummary medicine)
+    {
+        draft = new MedicineDraft(medicine.Id, medicine.Name, medicine.Strength, medicine.Form, medicine.UnitPrice, medicine.IsActive);
+        message = null;
+        error = null;
+    }
+
+    private void Clear()
+    {
+        draft = new MedicineDraft(0, "", "", "", 0, true);
+    }
+
+    private async Task Save()
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            var id = await MedicineCatalog.SaveAsync(draft, actor);
+            message = "Medicine saved.";
+            draft = new MedicineDraft(0, "", "", "", 0, true);
+            _ = id;
+            await Load();
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save a medicine.");
+            error = "The medicine could not be saved. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

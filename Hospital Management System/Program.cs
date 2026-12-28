@@ -1,6 +1,7 @@
 using Hospital_Management_System.Components;
 using Hospital_Management_System.Components.Account;
 using Hospital_Management_System.Data;
+using Hospital_Management_System.Services.Medical;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ builder.Services.AddAuthentication(options =>
 .AddIdentityCookies();
 
 builder.Services.AddAuthorization();
+builder.Services.AddMedicalRecords();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
 ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
@@ -73,6 +75,14 @@ app.MapAdditionalIdentityEndpoints();
 if (!EF.IsDesignTime)
 {
     await SeedIdentityAsync(app.Services, app.Configuration);
+    await using var clinicalScope = app.Services.CreateAsyncScope();
+    if (app.Environment.IsDevelopment())
+    {
+        var db = clinicalScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await db.Database.MigrateAsync();
+    }
+
+    await MedicalDemoSeeder.SeedAsync(clinicalScope.ServiceProvider, app.Configuration);
 }
 
 app.Run();

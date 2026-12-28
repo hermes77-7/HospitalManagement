@@ -1,0 +1,98 @@
+@page "/clinical/my-prescriptions"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Patient,Doctor,Admin")]
+@inject IPrescriptionService Prescriptions
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<MyPrescriptions> Logger
+
+<PageTitle>Prescriptions</PageTitle>
+
+<h1>Prescriptions</h1>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<form class="row g-2 align-items-end mb-3" @onsubmit="Search" @onsubmit:preventDefault>
+    <div class="col-12 col-md-8">
+        <label class="form-label" for="rx-search">Search</label>
+        <input id="rx-search" class="form-control" @bind="search" placeholder="Patient or doctor" />
+    </div>
+    <div class="col-12 col-md-4">
+        <button class="btn btn-primary w-100" type="submit">Apply</button>
+    </div>
+</form>
+
+@if (items is null)
+{
+    <p>Loading prescriptions…</p>
+}
+else if (items.Count == 0)
+{
+    <p>No prescriptions to show.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Issued (UTC)</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Items</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var prescription in items)
+                {
+                    <tr>
+                        <td>@prescription.IssuedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@prescription.PatientName</td>
+                        <td>@prescription.DoctorName</td>
+                        <td>@prescription.Items.Count</td>
+                        <td class="text-end">
+                            <a class="btn btn-outline-primary btn-sm" href="@($"clinical/prescriptions/{prescription.PrescriptionId}/print")">View / print</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<PrescriptionPrintModel>? items;
+    private ClinicalActor? actor;
+    private string search = "";
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Search() => await Load();
+
+    private async Task Load()
+    {
+        error = null;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true)
+            return;
+
+        actor = ClinicalActor.From(state.User);
+        try
+        {
+            items = await Prescriptions.ListAsync(actor, search);
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to list prescriptions.");
+            error = "Prescriptions could not be loaded. Try again.";
+        }
+    }
+}

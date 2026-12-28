@@ -1,0 +1,89 @@
+@page "/clinical/prescriptions/{Id:int}/print"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Patient,Doctor,Admin")]
+@inject IPrescriptionService Prescriptions
+@inject AuthenticationStateProvider AuthState
+@inject IJSRuntime JS
+@inject ILogger<PrescriptionPrint> Logger
+
+<PageTitle>Prescription</PageTitle>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger no-print" role="alert">@error</div>
+}
+else if (model is null)
+{
+    <p>Loading prescription…</p>
+}
+else
+{
+    <div class="no-print mb-3 d-flex gap-2">
+        <a href="clinical/my-prescriptions">Back</a>
+        <button class="btn btn-primary btn-sm" type="button" @onclick="Print">Print</button>
+    </div>
+
+    <article class="print-sheet">
+        <h1 class="h3">Prescription #@model.PrescriptionId</h1>
+        <p>Hospital Management System</p>
+        <p><strong>Patient:</strong> @model.PatientName</p>
+        <p><strong>Doctor:</strong> @model.DoctorName</p>
+        <p><strong>Issued (UTC):</strong> @model.IssuedAt.ToString("yyyy-MM-dd HH:mm")</p>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Medicine</th>
+                    <th>Dosage</th>
+                    <th>Frequency</th>
+                    <th>Duration</th>
+                    <th>Quantity</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in model.Items)
+                {
+                    <tr>
+                        <td>@item.MedicineName</td>
+                        <td>@item.Dosage</td>
+                        <td>@item.Frequency</td>
+                        <td>@item.DurationDays days</td>
+                        <td>@item.Quantity</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="mt-5">Signature: ______________________________</p>
+    </article>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private PrescriptionPrintModel? model;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        model = null;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true)
+            return;
+
+        try
+        {
+            model = await Prescriptions.GetPrintAsync(Id, ClinicalActor.From(state.User));
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load prescription {PrescriptionId}.", Id);
+            error = "The prescription could not be loaded. Try again.";
+        }
+    }
+
+    private async Task Print() => await JS.InvokeVoidAsync("hospitalPrint");
+}

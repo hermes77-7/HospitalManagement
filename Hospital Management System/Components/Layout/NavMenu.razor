@@ -36,6 +36,35 @@
             </NavLink>
         </div>
 
+        <AuthorizeView Roles="Doctor,Admin,Patient">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="clinical/consultations">
+                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Consultations
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Doctor,Admin">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="clinical/medicines">
+                    <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Medicines
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="clinical/labs">
+                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Laboratory
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Patient,Doctor,Admin">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="clinical/my-prescriptions">
+                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Prescriptions
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
         <AuthorizeView>
             <Authorized>
                 <div class="nav-item px-3">

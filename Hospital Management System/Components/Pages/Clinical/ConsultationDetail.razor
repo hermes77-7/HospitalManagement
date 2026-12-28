@@ -1,0 +1,526 @@
+@page "/clinical/consultations/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor,Admin,Patient")]
+@inject IConsultationService ConsultationsService
+@inject IPrescriptionService Prescriptions
+@inject IMedicineService Medicines
+@inject ILabTestService Labs
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<ConsultationDetail> Logger
+
+<PageTitle>Consultation</PageTitle>
+
+<p><a href="clinical/consultations">Back to consultations</a></p>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-success" role="alert">@message</div>
+}
+
+@if (details is null)
+{
+    <p>@(error is null ? "Loading consultation…" : "")</p>
+}
+else
+{
+    <h1>Consultation for @details.PatientName</h1>
+    <dl class="row">
+        <dt class="col-sm-3">Appointment</dt>
+        <dd class="col-sm-9">#@details.AppointmentId · @details.AppointmentAt.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+        <dt class="col-sm-3">Doctor</dt>
+        <dd class="col-sm-9">@details.TreatingDoctorName</dd>
+        <dt class="col-sm-3">Status</dt>
+        <dd class="col-sm-9">@details.Status</dd>
+    </dl>
+
+    @if (canEdit)
+    {
+        <EditForm Model="notes" OnValidSubmit="SaveNotes">
+            <div class="mb-3">
+                <label class="form-label" for="symptoms">Symptoms</label>
+                <InputTextArea id="symptoms" class="form-control" rows="3" @bind-Value="notes.Symptoms" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="diagnosis">Diagnosis</label>
+                <InputText id="diagnosis" class="form-control" @bind-Value="notes.Diagnosis" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="notes">Notes</label>
+                <InputTextArea id="notes" class="form-control" rows="3" @bind-Value="notes.Notes" />
+            </div>
+            <button class="btn btn-primary" type="submit" disabled="@busy">Save notes</button>
+        </EditForm>
+
+        <div class="border rounded p-3 my-4">
+            <h2 class="h5">Complete visit</h2>
+            <p class="mb-2">Completion marks the appointment completed and creates one invoice. The consultation fee is USD @ClinicalPricing.ConsultationFee.ToString("0.00"). Requested tests and prescribed medicines are included. Running completion again does not add another charge.</p>
+            <div class="form-check mb-2">
+                <input id="confirm-complete" class="form-check-input" type="checkbox" @bind="confirmComplete" />
+                <label class="form-check-label" for="confirm-complete">The diagnosis is final and this visit can be billed.</label>
+            </div>
+            <button class="btn btn-success" type="button" disabled="@busy" @onclick="Complete">Complete consultation</button>
+        </div>
+    }
+    else
+    {
+        <h2 class="h5">Clinical notes</h2>
+        <p><strong>Symptoms.</strong> @(string.IsNullOrWhiteSpace(details.Symptoms) ? "None recorded." : details.Symptoms)</p>
+        <p><strong>Diagnosis.</strong> @(string.IsNullOrWhiteSpace(details.Diagnosis) ? "None recorded." : details.Diagnosis)</p>
+        <p><strong>Notes.</strong> @(string.IsNullOrWhiteSpace(details.Notes) ? "None recorded." : details.Notes)</p>
+    }
+
+    @if (details.Invoice is not null)
+    {
+        <section class="mb-4">
+            <h2 class="h5">Invoice #@details.Invoice.InvoiceId</h2>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Item</th>
+                            <th>Qty</th>
+                            <th>Price</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in details.Invoice.Lines)
+                        {
+                            <tr>
+                                <td>@line.Description</td>
+                                <td>@line.Quantity</td>
+                                <td>USD @line.UnitPrice.ToString("0.00")</td>
+                                <td>USD @line.LineTotal.ToString("0.00")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p><strong>Total USD @details.Invoice.Total.ToString("0.00")</strong></p>
+        </section>
+    }
+
+    <section class="mb-4">
+        <h2 class="h5">Prescriptions</h2>
+        @if (details.Prescriptions.Count == 0)
+        {
+            <p>No prescription has been issued.</p>
+        }
+        else
+        {
+            @foreach (var prescription in details.Prescriptions)
+            {
+                <div class="d-flex justify-content-between align-items-center">
+                    <h3 class="h6 mb-0">Issued @prescription.IssuedAt.ToString("yyyy-MM-dd HH:mm") UTC</h3>
+                    <a href="@($"clinical/prescriptions/{prescription.Id}/print")">Print</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Medicine</th>
+                                <th>Dosage</th>
+                                <th>Frequency</th>
+                                <th>Days</th>
+                                <th>Qty</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in prescription.Items)
+                            {
+                                <tr>
+                                    <td>@item.MedicineName</td>
+                                    <td>@item.Dosage</td>
+                                    <td>@item.Frequency</td>
+                                    <td>@item.DurationDays</td>
+                                    <td>@item.Quantity</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+
+        @if (canEdit)
+        {
+            <EditForm Model="item" OnValidSubmit="AddMedicine">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="row g-2">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="medicine">Medicine</label>
+                        <InputSelect id="medicine" class="form-select" @bind-Value="item.MedicineId">
+                            <option value="0">Select</option>
+                            @foreach (var medicine in medicines)
+                            {
+                                <option value="@medicine.Id">@medicine.Name @medicine.Strength</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label" for="dosage">Dosage</label>
+                        <InputText id="dosage" class="form-control" @bind-Value="item.Dosage" />
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label" for="frequency">Frequency</label>
+                        <InputSelect id="frequency" class="form-select" @bind-Value="item.Frequency">
+                            <option>Once daily</option>
+                            <option>Twice daily</option>
+                            <option>Three times daily</option>
+                            <option>Every 8 hours</option>
+                            <option>At bedtime</option>
+                            <option>As needed</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label" for="duration">Days</label>
+                        <InputNumber id="duration" class="form-control" @bind-Value="item.DurationDays" />
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label" for="quantity">Quantity</label>
+                        <InputNumber id="quantity" class="form-control" @bind-Value="item.Quantity" />
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3" type="submit" disabled="@busy">Add to prescription</button>
+            </EditForm>
+        }
+    </section>
+
+    <section>
+        <h2 class="h5">Laboratory</h2>
+        @if (details.LabTests.Count == 0)
+        {
+            <p>No laboratory tests have been requested.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Test</th>
+                            <th>Status</th>
+                            <th>Price</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var test in details.LabTests)
+                        {
+                            <tr>
+                                <td>@test.TestName</td>
+                                <td>@test.Status</td>
+                                <td>USD @test.Price.ToString("0.00")</td>
+                                <td>@(string.IsNullOrWhiteSpace(test.Result) ? "—" : test.Result)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (canEdit)
+        {
+            <EditForm Model="labRequest" OnValidSubmit="RequestLab">
+                <div class="row g-2">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" for="test-name">Test name</label>
+                        <InputText id="test-name" class="form-control" @bind-Value="labRequest.TestName" />
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label" for="test-price">Price (USD)</label>
+                        <InputNumber id="test-price" class="form-control" @bind-Value="labRequest.Price" />
+                    </div>
+                    <div class="col-12 col-md-3 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" type="submit" disabled="@busy">Request test</button>
+                    </div>
+                </div>
+            </EditForm>
+        }
+
+        @if (canRecordLab && details.LabTests.Any(test => test.Status != LabTestStatus.Cancelled && test.Status != LabTestStatus.Completed))
+        {
+            <EditForm Model="labResult" OnValidSubmit="SaveLabResult" class="mt-3">
+                <h3 class="h6">Record a result</h3>
+                <div class="row g-2">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="lab-id">Test</label>
+                        <InputSelect id="lab-id" class="form-select" @bind-Value="labResult.LabTestId">
+                            @foreach (var test in details.LabTests.Where(test => test.Status != LabTestStatus.Cancelled && test.Status != LabTestStatus.Completed))
+                            {
+                                <option value="@test.Id">@test.TestName</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label" for="lab-status">Status</label>
+                        <InputSelect id="lab-status" class="form-select" @bind-Value="labResult.Status">
+                            <option value="@LabTestStatus.InProgress">In progress</option>
+                            <option value="@LabTestStatus.Completed">Completed</option>
+                            <option value="@LabTestStatus.Cancelled">Cancelled</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="form-label" for="lab-result">Result</label>
+                        <InputText id="lab-result" class="form-control" @bind-Value="labResult.Result" />
+                    </div>
+                </div>
+                <button class="btn btn-primary mt-3" type="submit" disabled="@busy">Save result</button>
+            </EditForm>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private ClinicalActor? actor;
+    private ConsultationDetails? details;
+    private List<MedicineSummary> medicines = [];
+    private readonly NotesModel notes = new();
+    private readonly ItemModel item = new();
+    private readonly LabRequestModel labRequest = new();
+    private readonly LabResultModel labResult = new();
+    private bool confirmComplete;
+    private bool busy;
+    private string? error;
+    private string? message;
+    private bool canEdit;
+    private bool canRecordLab;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        error = null;
+        actor = await CurrentActorAsync();
+        if (actor is null)
+            return;
+
+        try
+        {
+            details = await ConsultationsService.GetAsync(Id, actor);
+            if (details is null)
+            {
+                error = "Consultation not found.";
+                return;
+            }
+
+            canEdit = actor.IsTreatingDoctor(details.TreatingDoctorUserId) && details.Status != ConsultationStatus.Completed;
+            canRecordLab = actor.Role is ClinicalRole.Doctor or ClinicalRole.Admin;
+            notes.Symptoms = details.Symptoms;
+            notes.Diagnosis = details.Diagnosis;
+            notes.Notes = details.Notes;
+            if (canEdit)
+                medicines = (await Medicines.ListActiveAsync()).ToList();
+
+            var openTest = details.LabTests.FirstOrDefault(test => test.Status is not LabTestStatus.Cancelled and not LabTestStatus.Completed);
+            if (openTest is not null && labResult.LabTestId == 0)
+                labResult.LabTestId = openTest.Id;
+        }
+        catch (ClinicalRuleException ex)
+        {
+            details = null;
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load consultation {ConsultationId}.", Id);
+            error = "The consultation could not be loaded. Try again.";
+        }
+    }
+
+    private async Task SaveNotes() => await PersistNotes(completeAfter: false);
+
+    private async Task Complete() => await PersistNotes(completeAfter: true);
+
+    private async Task PersistNotes(bool completeAfter)
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await ConsultationsService.UpdateClinicalNotesAsync(
+                Id,
+                actor,
+                new ClinicalNotesUpdate(notes.Symptoms, notes.Diagnosis, notes.Notes));
+
+            if (!completeAfter)
+            {
+                message = "Clinical notes saved.";
+            }
+            else if (!confirmComplete)
+            {
+                error = "Confirm that the visit can be billed before completing it.";
+            }
+            else
+            {
+                var invoice = await ConsultationsService.CompleteAsync(Id, actor);
+                message = invoice.CreatedNow
+                    ? $"Consultation completed. Invoice #{invoice.InvoiceId} was created for USD {invoice.Total:0.00}."
+                    : $"Consultation is already complete. Invoice #{invoice.InvoiceId} was left unchanged.";
+            }
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save consultation {ConsultationId}.", Id);
+            error = "The consultation could not be saved. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await Load();
+    }
+
+    private async Task AddMedicine()
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await Prescriptions.AddItemAsync(
+                Id,
+                actor,
+                new PrescriptionItemDraft(item.MedicineId, item.Dosage, item.Frequency, item.DurationDays, item.Quantity));
+            message = "Prescription item added.";
+            item.Dosage = "";
+            item.Quantity = 1;
+            item.DurationDays = 7;
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to add a prescription item to consultation {ConsultationId}.", Id);
+            error = "The prescription item could not be added. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await Load();
+    }
+
+    private async Task RequestLab()
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await Labs.RequestAsync(Id, actor, new LabRequestDraft(labRequest.TestName, labRequest.Price));
+            message = "Laboratory test requested.";
+            labRequest.TestName = "";
+            labRequest.Price = 0;
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to request a lab test for consultation {ConsultationId}.", Id);
+            error = "The laboratory test could not be requested. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await Load();
+    }
+
+    private async Task SaveLabResult()
+    {
+        if (actor is null)
+            return;
+
+        busy = true;
+        error = null;
+        message = null;
+        try
+        {
+            await Labs.RecordResultAsync(
+                labResult.LabTestId,
+                actor,
+                new LabResultUpdate(labResult.Status, labResult.Result, null));
+            message = "Laboratory result saved.";
+            labResult.Result = "";
+        }
+        catch (ClinicalRuleException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to record lab test {LabTestId}.", labResult.LabTestId);
+            error = "The laboratory result could not be saved. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await Load();
+    }
+
+    private async Task<ClinicalActor?> CurrentActorAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        return state.User.Identity?.IsAuthenticated == true ? ClinicalActor.From(state.User) : null;
+    }
+
+    private sealed class NotesModel
+    {
+        public string Symptoms { get; set; } = "";
+        public string Diagnosis { get; set; } = "";
+        public string Notes { get; set; } = "";
+    }
+
+    private sealed class ItemModel
+    {
+        public int MedicineId { get; set; }
+        public string Dosage { get; set; } = "";
+        public string Frequency { get; set; } = "Once daily";
+        public int DurationDays { get; set; } = 7;
+        public int Quantity { get; set; } = 1;
+    }
+
+    private sealed class LabRequestModel
+    {
+        public string TestName { get; set; } = "";
+        public decimal Price { get; set; }
+    }
+
+    private sealed class LabResultModel
+    {
+        public int LabTestId { get; set; }
+        public LabTestStatus Status { get; set; } = LabTestStatus.Completed;
+        public string Result { get; set; } = "";
+    }
+}
