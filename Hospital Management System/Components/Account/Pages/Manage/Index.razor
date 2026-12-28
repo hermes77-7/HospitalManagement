@@ -1,4 +1,4 @@
-﻿@page "/Account/Manage"
+@page "/Account/Manage"
 
 @using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Identity
@@ -26,6 +26,11 @@
                 <InputText @bind-Value="Input.PhoneNumber" id="Input.PhoneNumber" class="form-control" placeholder="Enter your phone number" />
                 <label for="Input.PhoneNumber" class="form-label">Phone number</label>
                 <ValidationMessage For="() => Input.PhoneNumber" class="text-danger" />
+            </div>
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="Input.FullName" id="Input.FullName" class="form-control" placeholder="Full name" />
+                <label for="Input.FullName">Full name</label>
+                <ValidationMessage For="() => Input.FullName" class="text-danger" />
             </div>
             <button type="submit" class="w-100 btn btn-lg btn-primary">Save</button>
         </EditForm>
@@ -58,6 +63,8 @@
         phoneNumber = await UserManager.GetPhoneNumberAsync(user);
 
         Input.PhoneNumber ??= phoneNumber;
+        if (!HttpMethods.IsPost(HttpContext.Request.Method))
+            Input.FullName = user.FullName;
     }
 
     private async Task OnValidSubmitAsync()
@@ -68,12 +75,15 @@
             return;
         }
 
-        if (Input.PhoneNumber != phoneNumber)
+        if (Input.PhoneNumber != phoneNumber || Input.FullName != user.FullName)
         {
-            var setPhoneResult = await UserManager.SetPhoneNumberAsync(user, Input.PhoneNumber);
-            if (!setPhoneResult.Succeeded)
+            user.FullName = Input.FullName?.Trim();
+            var updateResult = Input.PhoneNumber != phoneNumber
+                ? await UserManager.SetPhoneNumberAsync(user, Input.PhoneNumber)
+                : await UserManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
             {
-                RedirectManager.RedirectToCurrentPageWithStatus("Error: Failed to set phone number.", HttpContext);
+                RedirectManager.RedirectToCurrentPageWithStatus("Error: Failed to update the profile.", HttpContext);
                 return;
             }
         }
@@ -84,6 +94,9 @@
 
     private sealed class InputModel
     {
+        [StringLength(120)]
+        public string? FullName { get; set; }
+
         [Phone]
         [Display(Name = "Phone number")]
         public string? PhoneNumber { get; set; }

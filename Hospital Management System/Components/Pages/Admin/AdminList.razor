@@ -1,0 +1,39 @@
+@typeparam TItem
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <label>Search <input class="form-control" @bind="search" @bind:event="oninput" @bind:after="ResetPage" /></label>
+    <label>Sort <select class="form-select" @bind="descending" @bind:after="ResetPage">
+        <option value="false">Ascending</option><option value="true">Descending</option>
+    </select></label>
+</div>
+@{
+    var matches = Items.Where(item => Label(item).Contains(search, StringComparison.OrdinalIgnoreCase));
+    var sorted = (descending ? matches.OrderByDescending(Label) : matches.OrderBy(Label)).ToArray();
+    var pageCount = Math.Max(1, (sorted.Length + PageSize - 1) / PageSize);
+    var current = Math.Min(page, pageCount);
+}
+@if (sorted.Length == 0) { <p>No matching records.</p> }
+else
+{
+    <ul class="list-group mb-3">
+        @foreach (var item in sorted.Skip((current - 1) * PageSize).Take(PageSize))
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+                <span>@Label(item)</span>
+                <span>@RowActions(item)</span>
+            </li>
+        }
+    </ul>
+    <button class="btn btn-outline-secondary" disabled="@(current == 1)" @onclick="() => page = current - 1">Previous</button>
+    <span class="mx-2">Page @current of @pageCount</span>
+    <button class="btn btn-outline-secondary" disabled="@(current == pageCount)" @onclick="() => page = current + 1">Next</button>
+}
+@code {
+    private const int PageSize = 10;
+    private int page = 1;
+    private string search = "";
+    private bool descending;
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public Func<TItem, string> Label { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> RowActions { get; set; } = default!;
+    private void ResetPage() => page = 1;
+}

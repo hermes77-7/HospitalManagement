@@ -22,13 +22,13 @@ Each developer owns the Blazor pages, business services, EF Core configuration, 
 
 **Entities** — ApplicationUser, Doctor, Department, Specialty, DoctorSpecialty, Availability, DoctorLeave.
 
-- [ ] Organize the presentation, service and data layers. Configure dependency injection, shared navigation and the test project.
-- [ ] Consolidate Identity seeders and configure initial administrator credentials through User Secrets.
-- [ ] Complete login, logout, patient registration, profile editing and password changes. Assign new public accounts the Patient role and link them to a patient file with Developer 2.
-- [ ] Protect staff account creation and role assignment with administrator authorization.
-- [ ] Build management pages for departments, specialties and doctors.
-- [ ] Implement weekly availability, slot duration and leave management. Expose schedule data to Developer 2.
-- [ ] Coordinate EF Core migrations and verify that a fresh LocalDB database can be created and seeded.
+- [x] Organize the presentation, service and data layers. Configure dependency injection, shared navigation and the test project.
+- [x] Consolidate Identity seeders and configure initial administrator credentials through User Secrets.
+- [x] Complete login, logout, patient registration, profile editing and password changes. Assign new public accounts the Patient role and link them to a patient file with Developer 2.
+- [x] Protect staff account creation and role assignment with administrator authorization.
+- [x] Build management pages for departments, specialties and doctors.
+- [x] Implement weekly availability, slot duration and leave management. Expose schedule data to Developer 2.
+- [x] Coordinate EF Core migrations and verify that a fresh LocalDB database can be created and seeded.
 
 **Three unit tests** — Reject reversed working hours, overlapping availability periods and invalid leave dates.
 
@@ -55,7 +55,7 @@ Each developer owns the Blazor pages, business services, EF Core configuration, 
 - [x] Manage medicines and issue prescriptions with dosage, frequency, duration and quantity.
 - [x] Let patients view and print their own prescriptions.
 - [x] Request laboratory tests, track their status and record results.
-- [x] Complete consultations, update the appointment through Developer 2's service and trigger invoicing through Developer 4's service.
+- [x] Complete consultations, update the appointment and trigger invoicing through temporary adapters. Connect the final services when Developers 2 and 4 merge their modules.
 
 **Four unit tests** — Allow the treating doctor to edit, reject another doctor's edits, reject invalid medicine quantities and reject invalid prescription durations.
 
@@ -98,7 +98,7 @@ Each developer owns the Blazor pages, business services, EF Core configuration, 
 - [ ] Apply role and record ownership checks to pages and actions.
 - [ ] Include search, filtering, sorting and pagination on main lists where applicable.
 - [ ] Check mobile and desktop layouts and run the relevant tests.
-- [ ] Commit regularly under your own GitHub account. Open a pull request into the proposed `develop` branch and coordinate migrations with Developer 1.
+- [ ] Commit regularly under your own GitHub account. Review feature branches before merging into `main` and coordinate migrations with Developer 1.
 
 ## Final team review
 

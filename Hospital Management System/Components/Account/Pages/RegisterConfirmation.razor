@@ -1,4 +1,5 @@
-﻿@page "/Account/RegisterConfirmation"
+@inject IWebHostEnvironment Environment
+@page "/Account/RegisterConfirmation"
 
 @using System.Text
 @using Microsoft.AspNetCore.Identity
@@ -55,7 +56,7 @@ else
             HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
             statusMessage = "Error finding user for unspecified email";
         }
-        else if (EmailSender is IdentityNoOpEmailSender)
+        else if (Environment.IsDevelopment() && EmailSender is IdentityNoOpEmailSender)
         {
             // Once you add a real email sender, you should remove this code that lets you confirm the account
             var userId = await UserManager.GetUserIdAsync(user);

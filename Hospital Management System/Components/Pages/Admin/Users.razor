@@ -1,5 +1,88 @@
-﻿@page "/admin/users"
-@using Microsoft.AspNetCore.Authorization
+@page "/admin/users"
 @attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using Hospital_Management_System.Services.Administration
+@inject AdminService Admin
+@inject ILogger<Users> Logger
 
-<h3>User Management</h3>
+<PageTitle>Staff accounts</PageTitle>
+<h1>Staff accounts</h1>
+@if (message is not null) { <p role="alert" class="alert alert-info">@message</p> }
+<EditForm Model="form" OnValidSubmit="CreateAsync" class="d-flex flex-wrap gap-2 align-items-end mb-4">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <label>Email <InputText type="email" autocomplete="off" class="form-control" @bind-Value="form.Email" /></label>
+    <label>Initial password <InputText type="password" autocomplete="new-password" class="form-control" @bind-Value="form.Password" /></label>
+    <label>Staff role
+        <InputSelect class="form-select" @bind-Value="form.Role">
+            @foreach (var role in AdminService.StaffRoles) { <option value="@role">@role</option> }
+        </InputSelect>
+    </label>
+    <button class="btn btn-primary" disabled="@busy">Create account</button>
+</EditForm>
+
+<label class="mb-3">Filter by role
+    <select class="form-select" @bind="roleFilter">
+        <option value="">All staff roles</option>
+        @foreach (var role in AdminService.StaffRoles) { <option value="@role">@role</option> }
+    </select>
+</label>
+<AdminList TItem="StaffRow" Items="@(rows.Where(row => roleFilter.Length == 0 || row.Role == roleFilter))" Label="@(row => $"{row.Email} · {row.Role}")">
+    <RowActions Context="row">
+        <span></span>
+    </RowActions>
+</AdminList>
+
+@code {
+    private StaffInput form = new();
+    private List<StaffRow> rows = [];
+    private string roleFilter = "";
+    private string? message;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        var staffRoles = AdminService.StaffRoles.ToArray();
+        rows = await Admin.ReadAsync(db => (
+            from user in db.Users
+            join membership in db.UserRoles on user.Id equals membership.UserId
+            join role in db.Roles on membership.RoleId equals role.Id
+            where staffRoles.Contains(role.Name!)
+            select new StaffRow(user.Email!, role.Name!)).ToListAsync());
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var errors = await Admin.CreateStaffAsync(form);
+        form.Password = "";
+        if (errors.Length > 0)
+        {
+            message = string.Join(" ", errors);
+            return;
+        }
+        form = new();
+        await LoadAsync();
+        message = "Staff account created.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try { await action(); }
+        catch (Exception ex)
+        {
+            form.Password = "";
+            Logger.LogError(ex, "Staff administration request failed.");
+            message = "The request failed. Try again.";
+        }
+        finally { busy = false; }
+    }
+
+    public sealed record StaffRow(string Email, string Role);
+}
