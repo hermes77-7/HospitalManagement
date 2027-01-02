@@ -1,0 +1,230 @@
+﻿@page "/patients/link-account/{Id:int}"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+
+@inject PatientService PatientService
+@inject PatientAccountService AccountService
+@inject NavigationManager Navigation
+
+<PageTitle>Link Patient Account</PageTitle>
+
+<div class="container mt-4">
+
+    <h2>Link Patient Account</h2>
+
+    <p class="text-muted">
+        Connect an existing patient record to an online account.
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <p>Loading patient information...</p>
+    }
+    else if (patient is null)
+    {
+        <p>Patient not found.</p>
+
+        <a href="/patients"
+           class="btn btn-secondary">
+            Back
+        </a>
+    }
+    else
+    {
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-white">
+                <strong>Patient Information</strong>
+            </div>
+
+            <div class="card-body">
+
+                <p>
+                    <strong>Patient ID:</strong>
+                    PAT-@patient.Id.ToString("D4")
+                </p>
+
+                <p>
+                    <strong>Full Name:</strong>
+                    @patient.FirstName @patient.LastName
+                </p>
+
+                <p>
+                    <strong>Phone Number:</strong>
+                    @patient.PhoneNumber
+                </p>
+
+                <p>
+                    <strong>Account Status:</strong>
+
+                    @(string.IsNullOrWhiteSpace(patient.UserId)
+                        ? "Not linked"
+                        : "Linked")
+                </p>
+
+            </div>
+
+        </div>
+
+        @if (string.IsNullOrWhiteSpace(patient.UserId))
+        {
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-body">
+
+                    <label class="form-label">
+                        Registered Account Email
+                    </label>
+
+                    <input type="email"
+                           class="form-control mb-3"
+                           placeholder="patient@example.com"
+                           @bind="email"
+                           @bind:event="oninput"
+                           disabled="@isSaving" />
+
+                    <div class="alert alert-warning">
+                        Verify the patient's identity and account
+                        ownership before linking the records.
+                    </div>
+
+                    <div class="form-check mb-3">
+
+                        <input type="checkbox"
+                               id="verified"
+                               class="form-check-input"
+                               @bind="identityVerified"
+                               disabled="@isSaving" />
+
+                        <label for="verified"
+                               class="form-check-label">
+
+                            I have verified the patient's identity
+                            and account ownership.
+
+                        </label>
+
+                    </div>
+
+                    <button class="btn btn-primary"
+                            disabled="@(isSaving ||
+                                        !identityVerified ||
+                                        string.IsNullOrWhiteSpace(email))"
+                            @onclick="LinkAsync">
+
+                        @(isSaving
+                            ? "Linking..."
+                            : "Link Account")
+
+                    </button>
+
+                </div>
+
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-info">
+                This patient already has a linked account.
+            </div>
+        }
+
+        <a href="@($"/patients/details/{Id}")"
+           class="btn btn-outline-secondary">
+
+            Back to Patient Profile
+
+        </a>
+    }
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private Patient? patient;
+
+    private string email = "";
+    private string errorMessage = "";
+
+    private bool identityVerified;
+    private bool isLoading = true;
+    private bool isSaving;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        patient = null;
+        email = "";
+        identityVerified = false;
+        errorMessage = "";
+
+        try
+        {
+            patient = await PatientService.GetByIdAsync(Id);
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to retrieve patient information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LinkAsync()
+    {
+        if (isSaving ||
+            !identityVerified ||
+            patient is null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = "";
+
+        try
+        {
+            await AccountService.LinkAccountAsync(
+                Id, email);
+
+            Navigation.NavigateTo(
+                $"/patients/details/{Id}");
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage = "Access denied.";
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to link the patient account.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

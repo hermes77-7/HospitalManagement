@@ -4,36 +4,57 @@ using Hospital_Management_System.Data;
 using Hospital_Management_System.Data.Administration;
 using Hospital_Management_System.Services.Administration;
 using Hospital_Management_System.Services.Medical;
+using Hospital_Management_System.Services.Patients;
+using Hospital_Management_System.Services.Appointments;
+using Hospital_Management_System.Services.Notifications;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 builder.Services.AddRazorComponents()
-.AddInteractiveServerComponents();
+    .AddInteractiveServerComponents();
 
 builder.Services.AddCascadingAuthenticationState();
+
 builder.Services.AddScoped<IdentityRedirectManager>();
-builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
+
+builder.Services.AddScoped<
+    AuthenticationStateProvider,
+    IdentityRevalidatingAuthenticationStateProvider>();
 
 builder.Services.AddAuthentication(options =>
 {
-    options.DefaultScheme = IdentityConstants.ApplicationScheme;
-    options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+    options.DefaultScheme =
+        IdentityConstants.ApplicationScheme;
+
+    options.DefaultSignInScheme =
+        IdentityConstants.ExternalScheme;
 })
 .AddIdentityCookies();
 
 builder.Services.AddAuthorization();
+
+// Developer 3 services
 builder.Services.AddMedicalRecords();
+
+// Developer 1 services
 builder.Services.AddScoped<AdminService>();
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+// Developer 2 services
+builder.Services.AddScoped<PatientService>();
+builder.Services.AddScoped<PatientAccountService>();
+builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<NotificationService>();
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-options.UseSqlServer(connectionString));
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "Connection string 'DefaultConnection' not found.");
+
+builder.Services.AddDbContextFactory<ApplicationDbContext>(
+    options => options.UseSqlServer(connectionString));
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
@@ -42,55 +63,81 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     options.SignIn.RequireConfirmedAccount = true;
     options.Password.RequiredLength = 10;
     options.User.RequireUniqueEmail = true;
-    options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
+
+    options.Stores.SchemaVersion =
+        IdentitySchemaVersions.Version3;
 })
 .AddRoles<IdentityRole>()
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
-builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
+builder.Services.AddSingleton<
+    IEmailSender<ApplicationUser>,
+    IdentityNoOpEmailSender>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
 }
 else
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseExceptionHandler(
+        "/Error",
+        createScopeForErrors: true);
+
     app.UseHsts();
 }
 
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseStatusCodePagesWithReExecute(
+    "/not-found",
+    createScopeForStatusCodePages: true);
+
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapRazorComponents<App>()
-.AddInteractiveServerRenderMode();
 
-// Add additional endpoints required by the Identity /Account Razor components.
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+
 app.MapAdditionalIdentityEndpoints();
 
-// Apply development migrations before the seeders access their tables.
 if (!EF.IsDesignTime)
 {
-    await using var scope = app.Services.CreateAsyncScope();
+    await using var scope =
+        app.Services.CreateAsyncScope();
+
     if (app.Environment.IsDevelopment())
     {
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var db = scope.ServiceProvider
+            .GetRequiredService<ApplicationDbContext>();
+
         await db.Database.MigrateAsync();
     }
 
-    await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+    await IdentitySeeder.SeedAsync(
+        scope.ServiceProvider,
+        app.Configuration);
+
     if (app.Environment.IsDevelopment())
     {
-        await MedicalDemoSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
-        await DirectoryDemoSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+        // Developer 3 demo data
+        await MedicalDemoSeeder.SeedAsync(
+            scope.ServiceProvider,
+            app.Configuration);
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<ApplicationDbContext>();
+
+        // Developer 1 demo data
+        await DirectoryDemoSeeder.SeedAsync(db);
+
+        // Developer 2 demo data
+        await PatientAppointmentDemoSeeder.SeedAsync(db);
     }
 }
 

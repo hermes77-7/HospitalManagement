@@ -1,0 +1,260 @@
+﻿@page "/patients"
+@rendermode InteractiveServer
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+@inject PatientService PatientService
+
+<PageTitle>Patient Management</PageTitle>
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between
+                align-items-center mb-4">
+        <div>
+            <h2>Patient Management</h2>
+            <p class="text-muted">
+                Manage hospital patient records
+            </p>
+        </div>
+
+        <a href="/patients/create"
+           class="btn btn-primary">
+            + Register Patient
+        </a>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+
+            <label class="form-label">
+                Search patients
+            </label>
+
+            <div class="input-group">
+                <input class="form-control"
+                       placeholder="Search by name, ID or phone..."
+                       @bind="searchTerm"
+                       @bind:event="oninput" />
+
+                <button class="btn btn-primary"
+                        @onclick="SearchAsync">
+                    Search
+                </button>
+
+                <button class="btn btn-outline-secondary"
+                        @onclick="ResetAsync">
+                    Reset
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <p>Loading patients...</p>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+
+            <div class="card-header bg-white">
+                <strong>Patient Records</strong>
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover
+                              align-middle mb-0">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Patient ID</th>
+                            <th>Full Name</th>
+                            <th>Gender</th>
+                            <th>Phone Number</th>
+                            <th>Blood Group</th>
+                            <th>Account</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @if (patients.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="7"
+                                    class="text-center py-4">
+                                    No patients found.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var patient in patients)
+                            {
+                                <tr>
+                                    <td>
+                                        PAT-@patient.Id.ToString("D4")
+                                    </td>
+
+                                    <td>
+                                        @patient.FirstName
+                                        @patient.LastName
+                                    </td>
+
+                                    <td>
+                                        @(patient.Gender ?? "-")
+                                    </td>
+
+                                    <td>
+                                        @(patient.PhoneNumber ?? "-")
+                                    </td>
+
+                                    <td>
+                                        @(patient.BloodGroup ?? "-")
+                                    </td>
+
+                                    <td>
+                                        @if (patient.UserId != null)
+                                        {
+                                            <span class="badge bg-success">
+                                                Linked
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">
+                                                Walk-in
+                                            </span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        <a href="@($"/patients/details/{patient.Id}")"
+                                           class="btn btn-sm btn-outline-primary">
+                                            View
+                                        </a>
+
+                                        <a href="@($"/patients/edit/{patient.Id}")"
+                                           class="btn btn-sm btn-outline-secondary">
+                                            Edit
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card-footer bg-white
+                        d-flex justify-content-between
+                        align-items-center">
+
+                <button class="btn btn-outline-primary"
+                        disabled="@(currentPage == 1)"
+                        @onclick="PreviousPageAsync">
+                    Previous
+                </button>
+
+                <span>Page @currentPage</span>
+
+                <button class="btn btn-outline-primary"
+                        disabled="@(!hasNextPage)"
+                        @onclick="NextPageAsync">
+                    Next
+                </button>
+
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Patient> patients = new();
+
+    private string searchTerm = "";
+    private string appliedSearch = "";
+    private string errorMessage = "";
+
+    private bool isLoading = true;
+    private bool hasNextPage;
+
+    private int currentPage = 1;
+    private const int PageSize = 10;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPatientsAsync();
+    }
+
+    private async Task LoadPatientsAsync()
+    {
+        isLoading = true;
+        errorMessage = "";
+
+        try
+        {
+            patients = await PatientService.GetPatientsAsync(
+                appliedSearch,
+                currentPage,
+                PageSize);
+
+            hasNextPage = patients.Count == PageSize &&
+                (await PatientService.GetPatientsAsync(
+                    appliedSearch,
+                    currentPage + 1,
+                    PageSize)).Count > 0;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Unable to load patient records.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        appliedSearch = searchTerm;
+        currentPage = 1;
+        await LoadPatientsAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        searchTerm = "";
+        appliedSearch = "";
+        currentPage = 1;
+        await LoadPatientsAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadPatientsAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (hasNextPage)
+        {
+            currentPage++;
+            await LoadPatientsAsync();
+        }
+    }
+}

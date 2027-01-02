@@ -1,0 +1,340 @@
+﻿@page "/notifications"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Appointments
+@using Hospital_Management_System.Services.Notifications
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize]
+
+@inject NotificationService NotificationService
+
+<PageTitle>Notifications</PageTitle>
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between
+                align-items-center flex-wrap gap-2 mb-4">
+
+        <div>
+
+            <h2>
+                Notifications
+
+                @if (unreadCount > 0)
+                {
+                    <span class="badge bg-primary">
+                        @unreadCount
+                    </span>
+                }
+            </h2>
+
+            <p class="text-muted">
+                Stay informed about your appointments.
+            </p>
+
+        </div>
+
+        <button class="btn btn-outline-primary"
+                disabled="@(unreadCount == 0 || isBusy)"
+                @onclick="MarkAllAsReadAsync">
+
+            Mark All as Read
+
+        </button>
+
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    <!-- Notification filters -->
+
+    <div class="d-flex gap-2 mb-4">
+
+        <button class="btn
+                @(!unreadOnly
+                    ? "btn-primary"
+                    : "btn-outline-primary")"
+                disabled="@isBusy"
+                @onclick="ShowAllAsync">
+
+            All Notifications
+
+        </button>
+
+        <button class="btn
+                @(unreadOnly
+                    ? "btn-primary"
+                    : "btn-outline-primary")"
+                disabled="@isBusy"
+                @onclick="ShowUnreadAsync">
+
+            Unread (@unreadCount)
+
+        </button>
+
+        <button class="btn btn-outline-secondary"
+                disabled="@isBusy"
+                @onclick="LoadNotificationsAsync">
+
+            Refresh
+
+        </button>
+
+    </div>
+
+    @if (isLoading)
+    {
+        <p>Loading notifications...</p>
+    }
+    else if (notifications.Count == 0)
+    {
+        <div class="card shadow-sm">
+
+            <div class="card-body text-center py-5">
+
+                <h5>No notifications</h5>
+
+                <p class="text-muted mb-0">
+                    @(unreadOnly
+                        ? "You have no unread notifications."
+                        : "Your appointment updates will appear here.")
+                </p>
+
+            </div>
+
+        </div>
+    }
+    else
+    {
+        @foreach (var notification in notifications)
+        {
+            <div class="card shadow-sm mb-3
+                @(!notification.IsRead
+                    ? "border-primary"
+                    : "")">
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between
+                                align-items-start gap-3">
+
+                        <div>
+
+                            <h5 class="@TitleClass(notification.Title)">
+
+                                @notification.Title
+
+                                @if (!notification.IsRead)
+                                {
+                                    <span class="badge bg-primary">
+                                        New
+                                    </span>
+                                }
+
+                            </h5>
+
+                            <p class="mb-2">
+                                @notification.Message
+                            </p>
+
+                            <small class="text-muted">
+
+                                @notification.CreatedAt
+                                    .AddHours(1)
+                                    .ToString("dd/MM/yyyy HH:mm")
+
+                            </small>
+
+                        </div>
+
+                        @if (!notification.IsRead)
+                        {
+                            <button class="btn btn-sm
+                                           btn-outline-primary"
+                                    disabled="@isBusy"
+                                    @onclick="() =>
+                                        MarkAsReadAsync(notification.Id)">
+
+                                Mark as Read
+
+                            </button>
+                        }
+
+                    </div>
+
+                    @if (notification.AppointmentId.HasValue)
+                    {
+                        <div class="mt-3">
+
+                            <a href="/appointments"
+                               class="btn btn-sm btn-outline-secondary">
+
+                                View Appointments
+
+                            </a>
+
+                        </div>
+                    }
+
+                </div>
+
+            </div>
+        }
+    }
+
+</div>
+
+@code {
+
+    private List<Notification> notifications = new();
+
+    private int unreadCount;
+
+    private bool unreadOnly;
+    private bool isLoading = true;
+    private bool isBusy;
+
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadNotificationsAsync();
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        isLoading = true;
+        errorMessage = "";
+
+        try
+        {
+            notifications = await NotificationService
+                .GetNotificationsAsync(unreadOnly);
+
+            unreadCount = await NotificationService
+                .GetUnreadCountAsync();
+        }
+        catch (Exception)
+        {
+            notifications.Clear();
+            unreadCount = 0;
+
+            errorMessage =
+                "Unable to retrieve notifications.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ShowAllAsync()
+    {
+        if (isBusy)
+            return;
+
+        unreadOnly = false;
+
+        await LoadNotificationsAsync();
+    }
+
+    private async Task ShowUnreadAsync()
+    {
+        if (isBusy)
+            return;
+
+        unreadOnly = true;
+
+        await LoadNotificationsAsync();
+    }
+
+    private async Task MarkAsReadAsync(int id)
+    {
+        if (isBusy)
+            return;
+
+        isBusy = true;
+        errorMessage = "";
+
+        try
+        {
+            bool updated = await NotificationService
+                .MarkAsReadAsync(id);
+
+            await LoadNotificationsAsync();
+
+            if (!updated)
+            {
+                errorMessage =
+                    "Notification unavailable.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to update the notification.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task MarkAllAsReadAsync()
+    {
+        if (isBusy)
+            return;
+
+        isBusy = true;
+        errorMessage = "";
+
+        try
+        {
+            await NotificationService
+                .MarkAllAsReadAsync();
+
+            await LoadNotificationsAsync();
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to update notifications.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private static string TitleClass(string title)
+    {
+        if (title.Contains(
+            "Confirmed",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return "text-success";
+        }
+
+        if (title.Contains(
+            "Cancelled",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return "text-danger";
+        }
+
+        if (title.Contains(
+            "Rescheduled",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return "text-warning";
+        }
+
+        return "text-primary";
+    }
+}

@@ -1,0 +1,439 @@
+﻿@page "/patients/create"
+@page "/patients/edit/{Id:int}"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Admin,Receptionist")]
+
+@inject PatientService PatientService
+@inject NavigationManager Navigation
+
+<PageTitle>@(Id.HasValue ? "Edit Patient" : "Register Patient")</PageTitle>
+
+<div class="container mt-4">
+
+    <div class="mb-4">
+        <a href="/patients"
+           class="btn btn-outline-secondary mb-3">
+            Back to Patients
+        </a>
+
+        <h2>
+            @(Id.HasValue ? "Edit Patient" : "Register Patient")
+        </h2>
+
+        <p class="text-muted">
+            Complete the patient's information below.
+        </p>
+    </div>
+
+    @if (isLoading)
+    {
+        <p>Loading patient information...</p>
+    }
+    else if (patientNotFound)
+    {
+        <div class="alert alert-warning">
+            Patient not found.
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">
+                @errorMessage
+            </div>
+        }
+
+        <EditForm Model="@patient"
+                  OnValidSubmit="SavePatientAsync"
+                  FormName="PatientForm">
+
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <!-- Personal information -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Personal Information</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                First Name *
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.FirstName" />
+
+                            <ValidationMessage
+                                For="@(() => patient.FirstName)" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Last Name *
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.LastName" />
+
+                            <ValidationMessage
+                                For="@(() => patient.LastName)" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Date of Birth
+                            </label>
+
+                            <InputDate class="form-control"
+                                       @bind-Value="patient.DateOfBirth" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Gender
+                            </label>
+
+                            <InputSelect class="form-select"
+                                         @bind-Value="patient.Gender">
+
+                                <option value="">Select gender</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+
+                            </InputSelect>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contact information -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Contact Information</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Phone Number
+                            </label>
+
+                            <InputText class="form-control"
+                                       placeholder="+237 6XX XXX XXX"
+                                       @bind-Value="patient.PhoneNumber" />
+
+                            <ValidationMessage
+                                For="@(() => patient.PhoneNumber)" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Email Address
+                            </label>
+
+                            <InputText class="form-control"
+                                       type="email"
+                                       @bind-Value="patient.Email" />
+
+                            <ValidationMessage
+                                For="@(() => patient.Email)" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">
+                                Residential Address
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.Address" />
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medical information -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Medical Information</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Blood Group
+                            </label>
+
+                            <InputSelect class="form-select"
+                                         @bind-Value="patient.BloodGroup">
+
+                                <option value="">Unknown</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+
+                            </InputSelect>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">
+                                Known Allergies
+                            </label>
+
+                            <InputTextArea class="form-control"
+                                           rows="3"
+                                           placeholder="Enter known allergies"
+                                           @bind-Value="patient.Allergies" />
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency contact -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Emergency Contact</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Contact Name
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.EmergencyContactName" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Contact Phone
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.EmergencyContactPhone" />
+
+                            <ValidationMessage
+                                For="@(() => patient.EmergencyContactPhone)" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Relationship
+                            </label>
+
+                            <InputSelect class="form-select"
+                                         @bind-Value="patient.EmergencyContactRelationship">
+
+                                <option value="">Select relationship</option>
+                                <option value="Parent">Parent</option>
+                                <option value="Spouse">Spouse</option>
+                                <option value="Sibling">Sibling</option>
+                                <option value="Child">Child</option>
+                                <option value="Friend">Friend</option>
+                                <option value="Other">Other</option>
+
+                            </InputSelect>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Insurance information -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Insurance Information</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="row g-3">
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Insurance Provider
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.InsuranceProvider" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Policy Number
+                            </label>
+
+                            <InputText class="form-control"
+                                       @bind-Value="patient.InsurancePolicyNumber" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">
+                                Expiry Date
+                            </label>
+
+                            <InputDate class="form-control"
+                                       @bind-Value="patient.InsuranceExpiryDate" />
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action buttons -->
+
+            <div class="d-flex justify-content-end gap-2 mb-5">
+
+                <a href="/patients"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+
+                <button type="submit"
+                        class="btn btn-primary"
+                        disabled="@isSaving">
+
+                    @(isSaving
+                        ? "Saving..."
+                        : Id.HasValue
+                            ? "Update Patient"
+                            : "Register Patient")
+
+                </button>
+
+            </div>
+
+        </EditForm>
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private Patient patient = new();
+
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool patientNotFound;
+
+    private string errorMessage = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        patientNotFound = false;
+        errorMessage = "";
+
+        try
+        {
+            if (Id.HasValue)
+            {
+                var existingPatient =
+                    await PatientService.GetByIdAsync(Id.Value);
+
+                if (existingPatient is null)
+                {
+                    patientNotFound = true;
+                    return;
+                }
+
+                patient = existingPatient;
+            }
+            else
+            {
+                patient = new Patient();
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Unable to load patient information.";
+            patientNotFound = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SavePatientAsync()
+    {
+        if (isSaving)
+            return;
+
+        isSaving = true;
+        errorMessage = "";
+
+        try
+        {
+            if (Id.HasValue)
+            {
+                patient.Id = Id.Value;
+
+                var updated =
+                    await PatientService.UpdateAsync(patient);
+
+                if (!updated)
+                {
+                    errorMessage = "Patient record not found.";
+                    return;
+                }
+            }
+            else
+            {
+                await PatientService.CreateAsync(patient);
+            }
+
+            Navigation.NavigateTo("/patients");
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to save patient information. Please try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

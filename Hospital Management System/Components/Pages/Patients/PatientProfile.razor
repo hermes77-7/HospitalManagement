@@ -1,0 +1,426 @@
+﻿@page "/patients/details/{Id:int}"
+@page "/patient/profile"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+
+@attribute [Authorize(Roles = "Admin,Receptionist,Patient")]
+
+@inject PatientService PatientService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Patient Profile</PageTitle>
+
+<div class="container mt-4">
+
+    @if (isLoading)
+    {
+        <p>Loading patient profile...</p>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-warning">
+            @errorMessage
+        </div>
+
+        @if (canCreateProfile)
+        {
+            <a href="/patient/profile/edit"
+               class="btn btn-primary">
+                Complete My Profile
+            </a>
+        }
+    }
+    else if (patient is not null)
+    {
+        <div class="d-flex flex-wrap justify-content-between
+                    align-items-center gap-3 mb-4">
+
+            <div>
+                <h2>Patient Profile</h2>
+
+                <p class="text-muted">
+                    Patient ID: PAT-@patient.Id.ToString("D4")
+                </p>
+            </div>
+
+            @if (isStaff)
+            {
+                <div class="d-flex flex-wrap gap-2">
+
+                    <a href="/patients"
+                       class="btn btn-outline-secondary">
+                        Back
+                    </a>
+
+                    <a href="@($"/patients/edit/{patient.Id}")"
+                       class="btn btn-primary">
+                        Edit Patient
+                    </a>
+
+                    @if (string.IsNullOrWhiteSpace(patient.UserId))
+                    {
+                        <a href="@($"/patients/link-account/{patient.Id}")"
+                           class="btn btn-outline-primary">
+                            Link Account
+                        </a>
+                    }
+
+                </div>
+            }
+            else if (isPatient)
+            {
+                <div class="d-flex flex-wrap gap-2">
+
+                    <a href="/patient/profile/edit"
+                       class="btn btn-outline-primary">
+                        Edit My Profile
+                    </a>
+
+                    <a href="/appointments/book"
+                       class="btn btn-primary">
+                        Book Appointment
+                    </a>
+
+                    <a href="/appointments"
+                       class="btn btn-outline-secondary">
+                        My Appointments
+                    </a>
+
+                </div>
+            }
+
+        </div>
+
+        <!-- Profile header -->
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+
+                <h3>
+                    @patient.FirstName @patient.LastName
+                </h3>
+
+                @if (!string.IsNullOrWhiteSpace(patient.UserId))
+                {
+                    <span class="badge bg-success">
+                        Linked Account
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">
+                        Walk-in Patient
+                    </span>
+                }
+
+            </div>
+        </div>
+
+        <div class="row g-4">
+
+            <!-- Personal information -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Personal Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>First Name:</strong>
+                            @Display(patient.FirstName)
+                        </p>
+
+                        <p>
+                            <strong>Last Name:</strong>
+                            @Display(patient.LastName)
+                        </p>
+
+                        <p>
+                            <strong>Date of Birth:</strong>
+                            @(patient.DateOfBirth?.ToString("dd/MM/yyyy")
+                                ?? "Not provided")
+                        </p>
+
+                        <p>
+                            <strong>Gender:</strong>
+                            @Display(patient.Gender)
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contact information -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Contact Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Phone:</strong>
+                            @Display(patient.PhoneNumber)
+                        </p>
+
+                        <p>
+                            <strong>Email:</strong>
+                            @Display(patient.Email)
+                        </p>
+
+                        <p>
+                            <strong>Address:</strong>
+                            @Display(patient.Address)
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medical information -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Medical Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Blood Group:</strong>
+                            @Display(patient.BloodGroup)
+                        </p>
+
+                        <p>
+                            <strong>Known Allergies:</strong>
+                            @Display(patient.Allergies)
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency contact -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Emergency Contact
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Contact Name:</strong>
+                            @Display(patient.EmergencyContactName)
+                        </p>
+
+                        <p>
+                            <strong>Phone:</strong>
+                            @Display(patient.EmergencyContactPhone)
+                        </p>
+
+                        <p>
+                            <strong>Relationship:</strong>
+                            @Display(patient.EmergencyContactRelationship)
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Insurance information -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Insurance Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Provider:</strong>
+                            @Display(patient.InsuranceProvider)
+                        </p>
+
+                        <p>
+                            <strong>Policy Number:</strong>
+                            @Display(patient.InsurancePolicyNumber)
+                        </p>
+
+                        <p>
+                            <strong>Expiry Date:</strong>
+                            @(patient.InsuranceExpiryDate?
+                                .ToString("dd/MM/yyyy")
+                                ?? "Not provided")
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Record information -->
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Record Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Created:</strong>
+                            @patient.CreatedAt.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <p>
+                            <strong>Last Updated:</strong>
+                            @(patient.UpdatedAt?.ToString("dd/MM/yyyy")
+                                ?? "Not updated")
+                        </p>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int? Id { get; set; }
+
+    private Patient? patient;
+
+    private bool isLoading = true;
+    private bool isStaff;
+    private bool isPatient;
+    private bool canCreateProfile;
+
+    private string errorMessage = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        errorMessage = "";
+        patient = null;
+
+        isStaff = false;
+        isPatient = false;
+        canCreateProfile = false;
+
+        try
+        {
+            var authState = await AuthenticationStateProvider
+                .GetAuthenticationStateAsync();
+
+            var user = authState.User;
+
+            isStaff = user.IsInRole("Admin") ||
+                      user.IsInRole("Receptionist");
+
+            isPatient = user.IsInRole("Patient");
+
+            if (Id.HasValue && isStaff)
+            {
+                patient = await PatientService
+                    .GetByIdAsync(Id.Value);
+            }
+            else if (isPatient)
+            {
+                var userId = user.FindFirstValue(
+                    ClaimTypes.NameIdentifier);
+
+                if (string.IsNullOrWhiteSpace(userId))
+                {
+                    errorMessage =
+                        "Unable to identify your account.";
+
+                    return;
+                }
+
+                patient = await PatientService
+                    .GetByUserIdAsync(userId);
+
+                // Prevent access to another patient's profile.
+
+                if (Id.HasValue && patient?.Id != Id.Value)
+                {
+                    patient = null;
+                    errorMessage = "Access denied.";
+                    return;
+                }
+
+                if (patient is null)
+                {
+                    canCreateProfile = true;
+
+                    errorMessage =
+                        "Please complete your patient profile.";
+
+                    return;
+                }
+            }
+            else
+            {
+                errorMessage = "Access denied.";
+                return;
+            }
+
+            if (patient is null)
+            {
+                errorMessage = "Patient record not found.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to load patient information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "Not provided"
+            : value;
+    }
+}

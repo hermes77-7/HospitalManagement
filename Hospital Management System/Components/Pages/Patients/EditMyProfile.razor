@@ -1,0 +1,304 @@
+﻿@page "/patient/profile/edit"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Patient")]
+
+@inject PatientAccountService AccountService
+@inject NavigationManager Navigation
+
+<PageTitle>Complete My Profile</PageTitle>
+
+<div class="container mt-4">
+
+    <h2>Complete My Profile</h2>
+
+    <p class="text-muted">
+        Complete or update your personal information.
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <p>Loading profile...</p>
+    }
+    else if (loadFailed)
+    {
+        <a href="/patient/profile"
+           class="btn btn-secondary">
+            Go Back
+        </a>
+    }
+    else
+    {
+        <EditForm Model="@patient"
+                  OnValidSubmit="SaveAsync"
+                  FormName="MyPatientProfile">
+
+            <DataAnnotationsValidator />
+
+            <ValidationSummary />
+
+            <fieldset disabled="@isSaving">
+
+                <div class="card shadow-sm mb-4">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Personal Information
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    First Name *
+                                </label>
+
+                                <InputText class="form-control"
+                                           @bind-Value="patient.FirstName" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Last Name *
+                                </label>
+
+                                <InputText class="form-control"
+                                           @bind-Value="patient.LastName" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Date of Birth *
+                                </label>
+
+                                <InputDate class="form-control"
+                                           @bind-Value="patient.DateOfBirth" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Gender
+                                </label>
+
+                                <InputSelect class="form-select"
+                                             @bind-Value="patient.Gender">
+
+                                    <option value="">
+                                        Select Gender
+                                    </option>
+
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
+
+                                </InputSelect>
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Phone Number
+                                </label>
+
+                                <InputText class="form-control"
+                                           placeholder="+237"
+                                           @bind-Value="patient.PhoneNumber" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Address
+                                </label>
+
+                                <InputText class="form-control"
+                                           @bind-Value="patient.Address" />
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="card shadow-sm mb-4">
+
+                    <div class="card-header bg-white">
+
+                        <h5 class="mb-0">
+                            Emergency Contact
+                        </h5>
+
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Contact Name
+                                </label>
+
+                                <InputText class="form-control"
+                                           @bind-Value="patient.EmergencyContactName" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Contact Phone
+                                </label>
+
+                                <InputText class="form-control"
+                                           @bind-Value="patient.EmergencyContactPhone" />
+
+                            </div>
+
+                            <div class="col-md-6">
+
+                                <label class="form-label">
+                                    Relationship
+                                </label>
+
+                                <InputSelect class="form-select"
+                                             @bind-Value="patient.EmergencyContactRelationship">
+
+                                    <option value="">
+                                        Select Relationship
+                                    </option>
+
+                                    <option value="Parent">Parent</option>
+                                    <option value="Spouse">Spouse</option>
+                                    <option value="Sibling">Sibling</option>
+                                    <option value="Friend">Friend</option>
+                                    <option value="Other">Other</option>
+
+                                </InputSelect>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+
+                    <a href="/patient/profile"
+                       class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            disabled="@isSaving">
+
+                        @(isSaving
+                            ? "Saving..."
+                            : "Save Profile")
+
+                    </button>
+
+                </div>
+
+            </fieldset>
+
+        </EditForm>
+    }
+
+</div>
+
+@code {
+
+    private Patient patient = new();
+
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool loadFailed;
+
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            patient = await AccountService
+                .GetMyProfileAsync()
+                ?? new Patient();
+        }
+        catch (Exception)
+        {
+            loadFailed = true;
+
+            errorMessage =
+                "Unable to load your profile.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving)
+            return;
+
+        isSaving = true;
+        errorMessage = "";
+
+        try
+        {
+            await AccountService
+                .SaveMyProfileAsync(patient);
+
+            Navigation.NavigateTo("/patient/profile");
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage = "Access denied.";
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to save your profile. Please try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}
