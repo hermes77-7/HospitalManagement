@@ -1,0 +1,457 @@
+﻿@page "/appointments/reschedule/{Id:int}"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Appointments
+@using Hospital_Management_System.Services.Appointments
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Admin,Receptionist,Patient")]
+
+@inject AppointmentService AppointmentService
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Reschedule Appointment</PageTitle>
+
+<div class="container mt-4">
+
+    <h2>Reschedule Appointment</h2>
+
+    <p class="text-muted mb-4">
+        Select a new date and available time slot.
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <p>Loading appointment...</p>
+    }
+    else if (appointment is null)
+    {
+        <div class="alert alert-warning">
+            Appointment unavailable.
+        </div>
+
+        <a href="/appointments"
+           class="btn btn-secondary">
+            Back to Appointments
+        </a>
+    }
+    else
+    {
+        <!-- Current appointment information -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    Current Appointment
+                </h5>
+            </div>
+
+            <div class="card-body">
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+
+                        <p>
+                            <strong>Appointment ID:</strong>
+                            APT-@appointment.Id.ToString("D4")
+                        </p>
+
+                        <p>
+                            <strong>Patient:</strong>
+                            @appointment.Patient.FirstName
+                            @appointment.Patient.LastName
+                        </p>
+
+                        <p>
+                            <strong>Doctor:</strong>
+                            Dr. @appointment.Doctor.User.FullName
+                        </p>
+
+                        <p>
+                            <strong>Department:</strong>
+                            @appointment.Doctor.Department.Name
+                        </p>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <p>
+                            <strong>Current Date:</strong>
+                            @appointment.StartTime.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <p>
+                            <strong>Current Time:</strong>
+                            @appointment.StartTime.ToString("HH:mm")
+                            -
+                            @appointment.EndTime.ToString("HH:mm")
+                        </p>
+
+                        <p>
+                            <strong>Status:</strong>
+                            @appointment.Status
+                        </p>
+
+                        <p>
+                            <strong>Reason:</strong>
+                            @appointment.Reason
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        @if (!CanReschedule)
+        {
+            <div class="alert alert-warning">
+                This appointment cannot be rescheduled.
+            </div>
+
+            <a href="/appointments"
+               class="btn btn-secondary">
+                Back to Appointments
+            </a>
+        }
+        else
+        {
+            <fieldset disabled="@(isSaving || isRefreshing)">
+
+                <!-- New appointment date -->
+
+                <div class="card shadow-sm mb-4">
+
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">
+                            Select New Date and Time
+                        </h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <label class="form-label">
+                            New Appointment Date
+                        </label>
+
+                        <input type="date"
+                               class="form-control mb-4"
+                               min="@HospitalToday.ToString("yyyy-MM-dd")"
+                               @bind="selectedDate"
+                               @bind:after="LoadSlotsAsync" />
+
+                        @if (isRefreshing)
+                        {
+                            <p>Loading available slots...</p>
+                        }
+                        else if (slots.Count == 0)
+                        {
+                            <div class="alert alert-info">
+                                No available time slots for this date.
+                                Please select another date.
+                            </div>
+                        }
+                        else
+                        {
+                            <label class="form-label">
+                                Available Time Slots
+                            </label>
+
+                            <div class="d-flex flex-wrap gap-2">
+
+                                @foreach (var slot in slots)
+                                {
+                                    <button type="button"
+                                            class="btn
+                                            @(selectedSlot == slot
+                                                ? "btn-primary"
+                                                : "btn-outline-success")"
+
+                                            @onclick="() => selectedSlot = slot">
+
+                                        @slot.StartTime.ToString("HH:mm")
+                                        -
+                                        @slot.EndTime.ToString("HH:mm")
+
+                                    </button>
+                                }
+
+                            </div>
+                        }
+
+                    </div>
+
+                </div>
+
+                <!-- Rescheduling summary -->
+
+                @if (selectedSlot is not null)
+                {
+                    <div class="card border-primary mb-4">
+
+                        <div class="card-header">
+                            <h5 class="mb-0">
+                                Rescheduling Summary
+                            </h5>
+                        </div>
+
+                        <div class="card-body">
+
+                            <div class="row">
+
+                                <div class="col-md-6">
+
+                                    <h6 class="text-muted">
+                                        Previous Appointment
+                                    </h6>
+
+                                    <p>
+                                        @appointment.StartTime.ToString("dd/MM/yyyy")
+                                    </p>
+
+                                    <p>
+                                        @appointment.StartTime.ToString("HH:mm")
+                                        -
+                                        @appointment.EndTime.ToString("HH:mm")
+                                    </p>
+
+                                </div>
+
+                                <div class="col-md-6">
+
+                                    <h6 class="text-primary">
+                                        New Appointment
+                                    </h6>
+
+                                    <p>
+                                        @selectedSlot.StartTime.ToString("dd/MM/yyyy")
+                                    </p>
+
+                                    <p>
+                                        @selectedSlot.StartTime.ToString("HH:mm")
+                                        -
+                                        @selectedSlot.EndTime.ToString("HH:mm")
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            <div class="alert alert-warning mb-0">
+
+                                Your appointment will return to
+                                Pending status and will require
+                                confirmation.
+
+                            </div>
+
+                        </div>
+
+                    </div>
+                }
+
+                <div class="d-flex justify-content-end gap-2 mb-5">
+
+                    <a href="/appointments"
+                       class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+
+                    <button class="btn btn-primary"
+                            disabled="@(selectedSlot is null ||
+                                        isSaving ||
+                                        isRefreshing)"
+
+                            @onclick="RescheduleAsync">
+
+                        @(isSaving
+                            ? "Rescheduling..."
+                            : "Confirm Rescheduling")
+
+                    </button>
+
+                </div>
+
+            </fieldset>
+        }
+    }
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private Appointment? appointment;
+
+    private List<AppointmentSlot> slots = new();
+
+    private AppointmentSlot? selectedSlot;
+
+    private static DateTime HospitalNow =>
+        DateTime.UtcNow.AddHours(1);
+
+    private static DateTime HospitalToday =>
+        HospitalNow.Date;
+
+    private DateTime selectedDate =
+        HospitalToday.AddDays(1);
+
+    private string errorMessage = "";
+
+    private bool isStaff;
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool isRefreshing;
+
+    private bool CanReschedule =>
+        appointment is not null &&
+        (appointment.Status == AppointmentStatus.Pending ||
+         appointment.Status == AppointmentStatus.Confirmed) &&
+        (isStaff || appointment.StartTime > HospitalNow);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        errorMessage = "";
+        appointment = null;
+        selectedSlot = null;
+        slots.Clear();
+
+        try
+        {
+            var authState = await AuthProvider
+                .GetAuthenticationStateAsync();
+
+            isStaff =
+                authState.User.IsInRole("Admin") ||
+                authState.User.IsInRole("Receptionist");
+
+            appointment = await AppointmentService
+                .GetByIdAsync(Id);
+
+            if (appointment is null)
+            {
+                errorMessage = "Appointment not found.";
+                return;
+            }
+
+            selectedDate =
+                appointment.StartTime.Date >= HospitalToday
+                    ? appointment.StartTime.Date
+                    : HospitalToday.AddDays(1);
+
+            if (CanReschedule)
+            {
+                await LoadSlotsAsync();
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage =
+                "You are not authorised to access this appointment.";
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to load appointment information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        selectedSlot = null;
+        slots.Clear();
+        errorMessage = "";
+
+        if (appointment is null || !CanReschedule)
+            return;
+
+        isRefreshing = true;
+
+        try
+        {
+            slots = await AppointmentService
+                .GetAvailableSlotsAsync(
+                    appointment.DoctorId,
+                    selectedDate,
+                    appointment.PatientId);
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to retrieve available time slots.";
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private async Task RescheduleAsync()
+    {
+        if (appointment is null ||
+            selectedSlot is null ||
+            !CanReschedule ||
+            isSaving ||
+            isRefreshing)
+        {
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = "";
+
+        try
+        {
+            await AppointmentService.RescheduleAsync(
+                appointment.Id,
+                selectedSlot.StartTime,
+                selectedSlot.EndTime);
+
+            Navigation.NavigateTo("/appointments");
+        }
+        catch (ValidationException ex)
+        {
+            await LoadSlotsAsync();
+            errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage =
+                "You are not authorised to reschedule this appointment.";
+        }
+        catch (Exception)
+        {
+            await LoadSlotsAsync();
+
+            errorMessage =
+                "Unable to reschedule the appointment. " +
+                "Please try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

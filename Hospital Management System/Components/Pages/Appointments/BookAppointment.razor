@@ -1,0 +1,667 @@
+﻿@page "/appointments/book"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Administration
+@using Hospital_Management_System.Services.Appointments
+@using Hospital_Management_System.Services.Patients
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Patient,Receptionist,Admin")]
+
+@inject AppointmentService AppointmentService
+@inject PatientService PatientService
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Book Appointment</PageTitle>
+
+<div class="container mt-4">
+
+    <div class="mb-4">
+        <h2>Book Appointment</h2>
+        <p class="text-muted">
+            Select a doctor and an available time slot.
+        </p>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success">
+            @successMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <p>Loading booking information...</p>
+    }
+    else
+    {
+        <fieldset disabled="@(isSaving || isRefreshing)">
+
+            <!-- Patient selection -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">1. Patient Information</h5>
+                </div>
+
+                <div class="card-body">
+
+                    @if (isStaff)
+                    {
+                        <label class="form-label">
+                            Search Patient
+                        </label>
+
+                        <div class="input-group mb-3">
+
+                            <input class="form-control"
+                                   placeholder="Name, ID or phone number"
+                                   @bind="patientSearch" />
+
+                            <button class="btn btn-primary"
+                                    @onclick="SearchPatientsAsync">
+                                Search
+                            </button>
+
+                        </div>
+
+                        <label class="form-label">
+                            Select Patient
+                        </label>
+
+                        <select class="form-select"
+                                @bind="selectedPatientId"
+                                @bind:after="LoadSlotsAsync">
+
+                            <option value="0">
+                                Select a patient
+                            </option>
+
+                            @foreach (var p in patients)
+                            {
+                                <option value="@p.Id">
+                                    PAT-@p.Id.ToString("D4") -
+                                    @p.FirstName @p.LastName
+                                </option>
+                            }
+
+                        </select>
+                    }
+                    else if (currentPatient is not null)
+                    {
+                        <p class="mb-1">
+                            <strong>Patient:</strong>
+                            @currentPatient.FirstName
+                            @currentPatient.LastName
+                        </p>
+
+                        <p class="mb-0">
+                            <strong>Patient ID:</strong>
+                            PAT-@currentPatient.Id.ToString("D4")
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="text-danger">
+                            No patient record is linked to your account.
+                            Please contact the reception.
+                        </p>
+                    }
+
+                </div>
+            </div>
+
+            <!-- Doctor selection -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">2. Select a Doctor</h5>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="row g-3 mb-4">
+
+                        <div class="col-md-6">
+
+                            <label class="form-label">
+                                Department
+                            </label>
+
+                            <select class="form-select"
+                                    @bind="selectedDepartmentId"
+                                    @bind:after="LoadDoctorsAsync">
+
+                                <option value="0">
+                                    All Departments
+                                </option>
+
+                                @foreach (var department in departments)
+                                {
+                                    <option value="@department.Id">
+                                        @department.Name
+                                    </option>
+                                }
+
+                            </select>
+
+                        </div>
+
+                        <div class="col-md-6">
+
+                            <label class="form-label">
+                                Specialty
+                            </label>
+
+                            <select class="form-select"
+                                    @bind="selectedSpecialtyId"
+                                    @bind:after="LoadDoctorsAsync">
+
+                                <option value="0">
+                                    All Specialties
+                                </option>
+
+                                @foreach (var specialty in specialties)
+                                {
+                                    <option value="@specialty.Id">
+                                        @specialty.Name
+                                    </option>
+                                }
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                    @if (doctors.Count == 0)
+                    {
+                        <p class="text-muted">
+                            No doctors match your selection.
+                        </p>
+                    }
+                    else
+                    {
+                        <div class="row g-3">
+
+                            @foreach (var doctor in doctors)
+                            {
+                                <div class="col-md-6">
+
+                                    <div class="card h-100
+                                        @(selectedDoctorId == doctor.Id
+                                            ? "border-primary"
+                                            : "")">
+
+                                        <div class="card-body">
+
+                                            <h5>
+                                                Dr. @doctor.User.FullName
+                                            </h5>
+
+                                            <p class="text-muted mb-1">
+                                                @doctor.Department.Name
+                                            </p>
+
+                                            <p class="mb-2">
+                                                @string.Join(", ",
+                                                    doctor.Specialties
+                                                        .Select(s => s.Name))
+                                            </p>
+
+                                            <p>
+                                                <strong>
+                                                    Consultation Fee:
+                                                </strong>
+
+                                                @doctor.ConsultationFee
+                                                    .ToString("N0") FCFA
+                                            </p>
+
+                                            <button class="btn
+                                                @(selectedDoctorId == doctor.Id
+                                                    ? "btn-primary"
+                                                    : "btn-outline-primary")"
+
+                                                @onclick="() =>
+                                                    SelectDoctorAsync(doctor.Id)">
+
+                                                @(selectedDoctorId == doctor.Id
+                                                    ? "Selected"
+                                                    : "Select Doctor")
+
+                                            </button>
+
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                        </div>
+                    }
+
+                </div>
+            </div>
+
+            <!-- Date and time -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">3. Select Date and Time</h5>
+                </div>
+
+                <div class="card-body">
+
+                    <label class="form-label">
+                        Appointment Date
+                    </label>
+
+                    <input type="date"
+                           class="form-control mb-4"
+                           min="@HospitalToday.ToString("yyyy-MM-dd")"
+                           @bind="selectedDate"
+                           @bind:after="LoadSlotsAsync" />
+
+                    @if (selectedDoctorId == 0)
+                    {
+                        <p class="text-muted">
+                            Select a doctor first.
+                        </p>
+                    }
+                    else if (selectedPatientId == 0)
+                    {
+                        <p class="text-muted">
+                            Select a patient first.
+                        </p>
+                    }
+                    else if (slots.Count == 0)
+                    {
+                        <div class="alert alert-info">
+                            No available time slots for this date.
+                            Please choose another date.
+                        </div>
+                    }
+                    else
+                    {
+                        <label class="form-label">
+                            Available Time Slots
+                        </label>
+
+                        <div class="d-flex flex-wrap gap-2">
+
+                            @foreach (var slot in slots)
+                            {
+                                <button class="btn
+                                    @(selectedSlot == slot
+                                        ? "btn-primary"
+                                        : "btn-outline-success")"
+
+                                    @onclick="() => selectedSlot = slot">
+
+                                    @slot.StartTime.ToString("HH:mm")
+                                    -
+                                    @slot.EndTime.ToString("HH:mm")
+
+                                </button>
+                            }
+
+                        </div>
+                    }
+
+                </div>
+            </div>
+
+            <!-- Appointment reason -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">4. Reason for Appointment</h5>
+                </div>
+
+                <div class="card-body">
+
+                    <textarea class="form-control"
+                              rows="4"
+                              maxlength="500"
+                              placeholder="Briefly describe your reason for consultation"
+                              @bind="reason"
+                              @bind:event="oninput">
+                    </textarea>
+
+                    <small class="text-muted">
+                        @reason.Length / 500 characters
+                    </small>
+
+                </div>
+            </div>
+
+            <!-- Booking summary -->
+
+            @if (selectedSlot is not null &&
+                 selectedDoctorId > 0)
+            {
+                var doctor = doctors.FirstOrDefault(d =>
+                    d.Id == selectedDoctorId);
+
+                <div class="card border-primary mb-4">
+
+                    <div class="card-header">
+                        <h5 class="mb-0">Booking Summary</h5>
+                    </div>
+
+                    <div class="card-body">
+
+                        <p>
+                            <strong>Doctor:</strong>
+                            Dr. @doctor?.User.FullName
+                        </p>
+
+                        <p>
+                            <strong>Date:</strong>
+                            @selectedSlot.StartTime
+                                .ToString("dd/MM/yyyy")
+                        </p>
+
+                        <p>
+                            <strong>Time:</strong>
+                            @selectedSlot.StartTime.ToString("HH:mm")
+                            -
+                            @selectedSlot.EndTime.ToString("HH:mm")
+                        </p>
+
+                        <p>
+                            <strong>Consultation Fee:</strong>
+                            @(doctor?.ConsultationFee.ToString("N0"))
+                            FCFA
+                        </p>
+
+                        <p class="mb-0">
+                            <strong>Status:</strong>
+
+                            <span class="badge bg-warning text-dark">
+                                Pending confirmation
+                            </span>
+                        </p>
+
+                    </div>
+                </div>
+            }
+
+            <div class="d-flex justify-content-end gap-2 mb-5">
+
+                <a href="/" class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+
+                <button class="btn btn-primary"
+                        disabled="@(!CanBook)"
+                        @onclick="BookAsync">
+
+                    @(isSaving
+                        ? "Booking..."
+                        : "Submit Appointment Request")
+
+                </button>
+
+            </div>
+
+        </fieldset>
+    }
+
+</div>
+
+@code {
+
+    private List<Patient> patients = new();
+    private List<Doctor> doctors = new();
+    private List<Department> departments = new();
+    private List<Specialty> specialties = new();
+    private List<AppointmentSlot> slots = new();
+
+    private Patient? currentPatient;
+    private AppointmentSlot? selectedSlot;
+
+    private int selectedPatientId;
+    private int selectedDoctorId;
+    private int selectedDepartmentId;
+    private int selectedSpecialtyId;
+
+    private static DateTime HospitalToday =>
+        DateTime.UtcNow.AddHours(1).Date;
+
+    private DateTime selectedDate = HospitalToday.AddDays(1);
+
+    private string patientSearch = "";
+    private string reason = "";
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    private bool isStaff;
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool isRefreshing;
+
+    private bool CanBook =>
+        selectedPatientId > 0 &&
+        selectedDoctorId > 0 &&
+        selectedSlot is not null &&
+        !string.IsNullOrWhiteSpace(reason) &&
+        !isSaving &&
+        !isRefreshing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthProvider
+                .GetAuthenticationStateAsync();
+
+            var user = authState.User;
+
+            isStaff = user.IsInRole("Admin") ||
+                      user.IsInRole("Receptionist");
+
+            if (isStaff)
+            {
+                patients = await PatientService
+                    .GetPatientsAsync(pageSize: 20);
+            }
+            else
+            {
+                var userId = user.FindFirstValue(
+                    ClaimTypes.NameIdentifier);
+
+                if (!string.IsNullOrWhiteSpace(userId))
+                {
+                    currentPatient = await PatientService
+                        .GetByUserIdAsync(userId);
+
+                    selectedPatientId =
+                        currentPatient?.Id ?? 0;
+                }
+            }
+
+            departments = await AppointmentService
+                .GetDepartmentsAsync();
+
+            specialties = await AppointmentService
+                .GetSpecialtiesAsync();
+
+            doctors = await AppointmentService
+                .GetDoctorsAsync();
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to load booking information.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SearchPatientsAsync()
+    {
+        isRefreshing = true;
+        errorMessage = "";
+
+        selectedPatientId = 0;
+        selectedSlot = null;
+        slots.Clear();
+
+        try
+        {
+            patients = await PatientService
+                .GetPatientsAsync(
+                    patientSearch,
+                    pageSize: 50);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Unable to search patients.";
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private async Task LoadDoctorsAsync()
+    {
+        isRefreshing = true;
+        errorMessage = "";
+
+        selectedDoctorId = 0;
+        selectedSlot = null;
+        slots.Clear();
+
+        try
+        {
+            doctors = await AppointmentService.GetDoctorsAsync(
+                selectedDepartmentId == 0
+                    ? null
+                    : selectedDepartmentId,
+
+                selectedSpecialtyId == 0
+                    ? null
+                    : selectedSpecialtyId);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Unable to load doctors.";
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private async Task SelectDoctorAsync(int doctorId)
+    {
+        selectedDoctorId = doctorId;
+
+        await LoadSlotsAsync();
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        selectedSlot = null;
+        slots.Clear();
+        errorMessage = "";
+
+        if (selectedDoctorId == 0 ||
+            selectedPatientId == 0)
+        {
+            return;
+        }
+
+        isRefreshing = true;
+
+        try
+        {
+            slots = await AppointmentService
+                .GetAvailableSlotsAsync(
+                    selectedDoctorId,
+                    selectedDate,
+                    selectedPatientId);
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to retrieve available time slots.";
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private async Task BookAsync()
+    {
+        if (!CanBook || selectedSlot is null)
+            return;
+
+        isSaving = true;
+        errorMessage = "";
+        successMessage = "";
+
+        try
+        {
+            var appointment = await AppointmentService.BookAsync(
+                selectedPatientId,
+                selectedDoctorId,
+                selectedSlot.StartTime,
+                selectedSlot.EndTime,
+                reason);
+
+            successMessage =
+                $"Appointment APT-{appointment.Id:D4} " +
+                "has been successfully requested. " +
+                "Please wait for confirmation.";
+
+            reason = "";
+            selectedSlot = null;
+
+            await LoadSlotsAsync();
+        }
+        catch (ValidationException ex)
+        {
+            await LoadSlotsAsync();
+            errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage =
+                "You are not authorised to book this appointment.";
+        }
+        catch (Exception)
+        {
+            await LoadSlotsAsync();
+
+            errorMessage =
+                "Unable to book the appointment. " +
+                "Please check the available slots and try again.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

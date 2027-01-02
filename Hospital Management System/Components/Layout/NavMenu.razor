@@ -1,117 +1,291 @@
 @implements IDisposable
-
 @inject NavigationManager NavigationManager
 
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">St. Jude Medical Centre</a>
+        <a class="navbar-brand" href="">
+            St. Jude Medical Centre
+        </a>
     </div>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+<input type="checkbox"
+       title="Navigation menu"
+       class="navbar-toggler" />
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+<div class="nav-scrollable"
+     onclick="document.querySelector('.navbar-toggler').click()">
+
     <nav class="nav flex-column">
+
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+            <NavLink class="nav-link"
+                     href=""
+                     Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill-nav-menu"
+                      aria-hidden="true"></span>
+                Home
             </NavLink>
         </div>
+
+        @* ADMINISTRATION - DEVELOPER 1 *@
 
         <AuthorizeView Roles="Admin">
             @foreach (var (route, label) in AdministrationLinks)
             {
                 <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="@route">@label</NavLink>
+                    <NavLink class="nav-link" href="@route">
+                        @label
+                    </NavLink>
                 </div>
             }
         </AuthorizeView>
-        <AuthorizeView Roles="Doctor,Admin,Patient">
+
+        @* PATIENT MANAGEMENT - DEVELOPER 2 *@
+
+        <AuthorizeView Roles="Admin,Receptionist">
+
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="clinical/consultations">
-                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Consultations
+                <NavLink class="nav-link" href="patients">
+                    Patient Management
                 </NavLink>
             </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="patients/create">
+                    Register Patient
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        @* PATIENT PROFILE *@
+
+        <AuthorizeView Roles="Patient">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="patient/profile"
+                         Match="NavLinkMatch.All">
+                    My Profile
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="patient/profile/edit">
+                    Edit My Profile
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        @* APPOINTMENT MANAGEMENT - DEVELOPER 2 *@
+
+        <AuthorizeView Roles="Admin,Receptionist">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="appointments"
+                         Match="NavLinkMatch.All">
+                    Manage Appointments
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin,Receptionist,Patient">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="appointments/book">
+                    Book Appointment
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Patient">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="appointments"
+                         Match="NavLinkMatch.All">
+                    My Appointments
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Doctor">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="appointments">
+                    My Schedule
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        @* NOTIFICATIONS - DEVELOPER 2 *@
+
+        <AuthorizeView Roles="Admin,Receptionist,Doctor,Patient">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="notifications">
+                    Notifications
+                </NavLink>
+            </div>
+
+        </AuthorizeView>
+
+        @* MEDICAL RECORDS - DEVELOPER 3 *@
+
+        <AuthorizeView Roles="Doctor,Admin,Patient">
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link"
+                         href="clinical/consultations">
+                    <span class="bi bi-list-nested-nav-menu"
+                          aria-hidden="true"></span>
+                    Consultations
+                </NavLink>
+            </div>
+
         </AuthorizeView>
 
         <AuthorizeView Roles="Doctor,Admin">
+
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="clinical/medicines">
-                    <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Medicines
+                <NavLink class="nav-link"
+                         href="clinical/medicines">
+                    <span class="bi bi-plus-square-fill-nav-menu"
+                          aria-hidden="true"></span>
+                    Medicines
                 </NavLink>
             </div>
+
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="clinical/labs">
-                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Laboratory
+                <NavLink class="nav-link"
+                         href="clinical/labs">
+                    <span class="bi bi-plus-square-fill-nav-menu"
+                          aria-hidden="true"></span>
+                    Laboratory
                 </NavLink>
             </div>
+
         </AuthorizeView>
 
         <AuthorizeView Roles="Patient,Doctor,Admin">
+
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="clinical/my-prescriptions">
-                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Prescriptions
+                <NavLink class="nav-link"
+                         href="clinical/my-prescriptions">
+                    <span class="bi bi-person-fill-nav-menu"
+                          aria-hidden="true"></span>
+                    Prescriptions
                 </NavLink>
             </div>
+
         </AuthorizeView>
+
+        @* AUTHENTICATION *@
 
         <AuthorizeView>
+
             <Authorized>
+
                 <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Manage">
-                        <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> @context.User.Identity?.Name
+                    <NavLink class="nav-link"
+                             href="Account/Manage">
+                        <span class="bi bi-person-fill-nav-menu"
+                              aria-hidden="true"></span>
+                        @context.User.Identity?.Name
                     </NavLink>
                 </div>
+
                 <div class="nav-item px-3">
+
                     <form action="Account/Logout" method="post">
+
                         <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+
+                        <input type="hidden"
+                               name="ReturnUrl"
+                               value="@currentUrl" />
+
                         <button type="submit" class="nav-link">
-                            <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Logout
+                            <span class="bi bi-arrow-bar-left-nav-menu"
+                                  aria-hidden="true"></span>
+                            Logout
                         </button>
+
                     </form>
+
                 </div>
+
             </Authorized>
 
-
             <NotAuthorized>
+
                 <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Register">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Register
+                    <NavLink class="nav-link"
+                             href="Account/Register">
+                        <span class="bi bi-person-nav-menu"
+                              aria-hidden="true"></span>
+                        Register
                     </NavLink>
                 </div>
+
                 <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Login">
-                        <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Login
+                    <NavLink class="nav-link"
+                             href="Account/Login">
+                        <span class="bi bi-person-badge-nav-menu"
+                              aria-hidden="true"></span>
+                        Login
                     </NavLink>
                 </div>
+
             </NotAuthorized>
+
         </AuthorizeView>
+
     </nav>
+
 </div>
 
 @code {
-    private static readonly (string Route, string Label)[] AdministrationLinks =
-    [
-        ("admin/users", "Staff accounts"),
-        ("admin/departments", "Departments"),
-        ("admin/specialties", "Specialties"),
-        ("admin/doctors", "Doctors"),
-        ("admin/availability", "Working hours"),
-        ("admin/leave", "Doctor leave")
-    ];
+
+    private static readonly (string Route, string Label)[]
+        AdministrationLinks =
+        [
+            ("admin/users", "Staff accounts"),
+            ("admin/departments", "Departments"),
+            ("admin/specialties", "Specialties"),
+            ("admin/doctors", "Doctors"),
+            ("admin/availability", "Working hours"),
+            ("admin/leave", "Doctor leave")
+        ];
 
     private string? currentUrl;
 
     protected override void OnInitialized()
     {
-        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        currentUrl = NavigationManager.ToBaseRelativePath(
+            NavigationManager.Uri);
+
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    private void OnLocationChanged(
+        object? sender,
+        LocationChangedEventArgs e)
     {
-        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        currentUrl = NavigationManager.ToBaseRelativePath(
+            e.Location);
+
         StateHasChanged();
     }
 

@@ -1,0 +1,895 @@
+﻿@page "/appointments"
+@rendermode InteractiveServer
+
+@using Hospital_Management_System.Data.Appointments
+@using Hospital_Management_System.Services.Appointments
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.ComponentModel.DataAnnotations
+
+@attribute [Authorize(Roles = "Admin,Receptionist,Patient,Doctor")]
+
+@inject AppointmentService AppointmentService
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Appointments</PageTitle>
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between
+                align-items-center mb-4">
+
+        <div>
+            <h2>@pageTitle</h2>
+
+            <p class="text-muted">
+                View and manage hospital appointments.
+            </p>
+        </div>
+
+        @if (isStaff || isPatient)
+        {
+            <a href="/appointments/book"
+               class="btn btn-primary">
+                + Book Appointment
+            </a>
+        }
+
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success">
+            @successMessage
+        </div>
+    }
+
+    <!-- Statistics -->
+
+    <div class="row g-3 mb-4">
+
+        @foreach (var status in Enum.GetValues<AppointmentStatus>())
+        {
+            <div class="col-6 col-md">
+
+                <div class="card shadow-sm h-100">
+
+                    <div class="card-body">
+
+                        <small class="text-muted">
+                            @StatusLabel(status)
+                        </small>
+
+                        <h3 class="mt-2 mb-0">
+                            @appointments.Count(a => a.Status == status)
+                        </h3>
+
+                    </div>
+                </div>
+            </div>
+        }
+
+    </div>
+
+    <!-- Filters -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-white">
+            <strong>Filter Appointments</strong>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-md-4">
+
+                    <label class="form-label">
+                        Search
+                    </label>
+
+                    <input class="form-control"
+                           placeholder="Patient, doctor or appointment ID"
+                           @bind="searchTerm"
+                           @bind:event="oninput"
+                           @bind:after="ResetPage" />
+
+                </div>
+
+                <div class="col-md-3">
+
+                    <label class="form-label">
+                        Status
+                    </label>
+
+                    <select class="form-select"
+                            @bind="selectedStatus"
+                            @bind:after="ResetPage">
+
+                        <option value="">All Statuses</option>
+
+                        @foreach (var status in Enum.GetValues<AppointmentStatus>())
+                        {
+                            <option value="@status">
+                                @StatusLabel(status)
+                            </option>
+                        }
+
+                    </select>
+
+                </div>
+
+                <div class="col-md-3">
+
+                    <label class="form-label">
+                        Appointment Date
+                    </label>
+
+                    <input type="date"
+                           class="form-control"
+                           @bind="selectedDate"
+                           @bind:after="ResetPage" />
+
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+
+                    <button class="btn btn-outline-secondary w-100"
+                            @onclick="ResetFilters">
+                        Reset
+                    </button>
+
+                </div>
+
+                <div class="col-md-4">
+
+                    <label class="form-label">
+                        Period
+                    </label>
+
+                    <select class="form-select"
+                            @bind="selectedPeriod"
+                            @bind:after="ResetPage">
+
+                        <option value="All">All Appointments</option>
+                        <option value="Upcoming">Upcoming</option>
+                        <option value="Past">Past</option>
+
+                    </select>
+
+                </div>
+
+                <div class="col-md-4">
+
+                    <label class="form-label">
+                        Sort By
+                    </label>
+
+                    <select class="form-select"
+                            @bind="sortOrder"
+                            @bind:after="ResetPage">
+
+                        <option value="Newest">Latest date first</option>
+                        <option value="Oldest">Earliest date first</option>
+
+                    </select>
+
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Appointment table -->
+
+    @if (isLoading)
+    {
+        <p>Loading appointments...</p>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+
+            <div class="card-header bg-white
+                        d-flex justify-content-between">
+
+                <strong>Appointment Records</strong>
+
+                <span class="text-muted">
+                    @FilteredAppointments.Count() record(s)
+                </span>
+
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover
+                              align-middle mb-0">
+
+                    <thead class="table-light">
+
+                        <tr>
+                            <th>Appointment ID</th>
+                            <th>Patient</th>
+                            <th>Doctor</th>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @if (!PagedAppointments.Any())
+                        {
+                            <tr>
+                                <td colspan="7"
+                                    class="text-center py-4">
+
+                                    No appointments found.
+
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var appointment in PagedAppointments)
+                            {
+                                <tr>
+
+                                    <td>
+                                        APT-@appointment.Id.ToString("D4")
+                                    </td>
+
+                                    <td>
+                                        @appointment.Patient.FirstName
+                                        @appointment.Patient.LastName
+                                    </td>
+
+                                    <td>
+                                        Dr. @appointment.Doctor.User.FullName
+
+                                        <br />
+
+                                        <small class="text-muted">
+                                            @appointment.Doctor.Department.Name
+                                        </small>
+                                    </td>
+
+                                    <td>
+                                        @appointment.StartTime.ToString("dd/MM/yyyy")
+                                    </td>
+
+                                    <td>
+                                        @appointment.StartTime.ToString("HH:mm")
+                                        -
+                                        @appointment.EndTime.ToString("HH:mm")
+                                    </td>
+
+                                    <td>
+
+                                        <span class="badge @StatusClass(appointment.Status)">
+                                            @StatusLabel(appointment.Status)
+                                        </span>
+
+                                    </td>
+
+                                    <td>
+
+                                        <div class="d-flex flex-wrap gap-1">
+
+                                            <button class="btn btn-sm btn-outline-primary"
+                                                    disabled="@isBusy"
+                                                    @onclick="() => ViewDetails(appointment)">
+                                                View
+                                            </button>
+
+                                            @if (isStaff &&
+                                                 appointment.Status == AppointmentStatus.Pending &&
+                                                 appointment.StartTime > HospitalNow)
+                                            {
+                                                <button class="btn btn-sm btn-success"
+                                                        disabled="@isBusy"
+                                                        @onclick="() => RequestAction(appointment, ConfirmAction)">
+                                                    Confirm
+                                                </button>
+                                            }
+
+                                            @if (CanModify(appointment))
+                                            {
+                                                <a class="btn btn-sm btn-outline-warning"
+                                                   href="@($"/appointments/reschedule/{appointment.Id}")">
+                                                    Reschedule
+                                                </a>
+
+                                                <button class="btn btn-sm btn-outline-danger"
+                                                        disabled="@isBusy"
+                                                        @onclick="() => RequestAction(appointment, CancelAction)">
+                                                    Cancel
+                                                </button>
+                                            }
+
+                                            @if (isStaff &&
+                                                 appointment.Status == AppointmentStatus.Confirmed &&
+                                                 appointment.EndTime <= HospitalNow)
+                                            {
+                                                <button class="btn btn-sm btn-outline-secondary"
+                                                        disabled="@isBusy"
+                                                        @onclick="() => RequestAction(appointment, NoShowAction)">
+                                                    No-show
+                                                </button>
+                                            }
+
+                                        </div>
+
+                                    </td>
+
+                                </tr>
+                            }
+                        }
+
+                    </tbody>
+
+                </table>
+            </div>
+
+            <!-- Pagination -->
+
+            <div class="card-footer bg-white
+                        d-flex justify-content-between
+                        align-items-center">
+
+                <button class="btn btn-outline-primary"
+                        disabled="@(currentPage <= 1)"
+                        @onclick="PreviousPage">
+
+                    Previous
+
+                </button>
+
+                <span>
+                    Page @currentPage of @TotalPages
+                </span>
+
+                <button class="btn btn-outline-primary"
+                        disabled="@(currentPage >= TotalPages)"
+                        @onclick="NextPage">
+
+                    Next
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+    <!-- Appointment details -->
+
+    @if (selectedAppointment is not null)
+    {
+        <div class="card shadow-sm mt-4 mb-4">
+
+            <div class="card-header bg-white
+                        d-flex justify-content-between
+                        align-items-center">
+
+                <h5 class="mb-0">
+                    Appointment Details
+                </h5>
+
+                <button class="btn-close"
+                        aria-label="Close details"
+                        @onclick="CloseDetails">
+                </button>
+
+            </div>
+
+            <div class="card-body">
+
+                <div class="row g-3">
+
+                    <div class="col-md-6">
+
+                        <p>
+                            <strong>Appointment ID:</strong>
+                            APT-@selectedAppointment.Id.ToString("D4")
+                        </p>
+
+                        <p>
+                            <strong>Patient:</strong>
+                            @selectedAppointment.Patient.FirstName
+                            @selectedAppointment.Patient.LastName
+                        </p>
+
+                        <p>
+                            <strong>Doctor:</strong>
+                            Dr. @selectedAppointment.Doctor.User.FullName
+                        </p>
+
+                        <p>
+                            <strong>Department:</strong>
+                            @selectedAppointment.Doctor.Department.Name
+                        </p>
+
+                    </div>
+
+                    <div class="col-md-6">
+
+                        <p>
+                            <strong>Date:</strong>
+                            @selectedAppointment.StartTime.ToString("dd/MM/yyyy")
+                        </p>
+
+                        <p>
+                            <strong>Time:</strong>
+                            @selectedAppointment.StartTime.ToString("HH:mm")
+                            -
+                            @selectedAppointment.EndTime.ToString("HH:mm")
+                        </p>
+
+                        <p>
+                            <strong>Status:</strong>
+
+                            <span class="badge @StatusClass(selectedAppointment.Status)">
+                                @StatusLabel(selectedAppointment.Status)
+                            </span>
+
+                        </p>
+
+                        <p>
+                            <strong>Consultation Fee:</strong>
+                            @selectedAppointment.Doctor.ConsultationFee.ToString("N0")
+                            FCFA
+                        </p>
+
+                    </div>
+
+                    <div class="col-12">
+
+                        <strong>Reason for Appointment:</strong>
+
+                        <p class="mt-2">
+                            @selectedAppointment.Reason
+                        </p>
+
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(
+                        selectedAppointment.CancellationReason))
+                    {
+                        <div class="col-12">
+
+                            <strong>Cancellation Reason:</strong>
+
+                            <p>
+                                @selectedAppointment.CancellationReason
+                            </p>
+
+                        </div>
+                    }
+
+                </div>
+
+            </div>
+        </div>
+    }
+
+    <!-- Action confirmation -->
+
+    @if (actionAppointment is not null)
+    {
+        <div class="card border-warning mt-4 mb-5">
+
+            <div class="card-header">
+                <strong>Confirm Action</strong>
+            </div>
+
+            <div class="card-body">
+
+                <p>
+                    Are you sure you want to
+                    @pendingAction.ToLowerInvariant()
+                    appointment
+                    APT-@actionAppointment.Id.ToString("D4")?
+                </p>
+
+                @if (pendingAction == CancelAction)
+                {
+                    <label class="form-label">
+                        Cancellation Reason
+                    </label>
+
+                    <textarea class="form-control mb-3"
+                              rows="3"
+                              maxlength="500"
+                              @bind="cancellationReason">
+                    </textarea>
+                }
+
+                <div class="d-flex gap-2">
+
+                    <button class="btn btn-primary"
+                            disabled="@isBusy"
+                            @onclick="ExecuteActionAsync">
+
+                        @(isBusy ? "Processing..." : "Yes, Continue")
+
+                    </button>
+
+                    <button class="btn btn-outline-secondary"
+                            disabled="@isBusy"
+                            @onclick="CloseAction">
+
+                        Go Back
+
+                    </button>
+
+                </div>
+
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private const string ConfirmAction = "Confirm";
+    private const string CancelAction = "Cancel";
+    private const string NoShowAction = "Mark as No-show";
+
+    private List<Appointment> appointments = new();
+
+    private Appointment? selectedAppointment;
+    private Appointment? actionAppointment;
+
+    private string pageTitle = "Appointments";
+
+    private string searchTerm = "";
+    private string selectedStatus = "";
+    private string selectedPeriod = "All";
+    private string sortOrder = "Newest";
+
+    private DateTime? selectedDate;
+
+    private string pendingAction = "";
+    private string cancellationReason = "";
+
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    private bool isStaff;
+    private bool isPatient;
+    private bool isLoading = true;
+    private bool isBusy;
+
+    private int currentPage = 1;
+
+    private const int PageSize = 10;
+
+    private static DateTime HospitalNow =>
+        DateTime.UtcNow.AddHours(1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthProvider
+                .GetAuthenticationStateAsync();
+
+            var user = authState.User;
+
+            isStaff = user.IsInRole("Admin") ||
+                      user.IsInRole("Receptionist");
+
+            isPatient = user.IsInRole("Patient");
+
+            if (isStaff)
+            {
+                pageTitle = "Appointment Management";
+            }
+            else if (user.IsInRole("Doctor"))
+            {
+                pageTitle = "My Schedule";
+            }
+            else
+            {
+                pageTitle = "My Appointments";
+            }
+
+            await LoadAppointmentsAsync();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Unable to load appointments.";
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadAppointmentsAsync()
+    {
+        isLoading = true;
+
+        try
+        {
+            appointments = await AppointmentService
+                .GetAppointmentsAsync();
+
+            if (selectedAppointment is not null)
+            {
+                selectedAppointment = appointments
+                    .FirstOrDefault(a =>
+                        a.Id == selectedAppointment.Id);
+            }
+
+            currentPage = Math.Min(currentPage, TotalPages);
+        }
+        catch (Exception)
+        {
+            appointments.Clear();
+            selectedAppointment = null;
+            errorMessage = "Unable to retrieve appointments.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private IEnumerable<Appointment> FilteredAppointments
+    {
+        get
+        {
+            IEnumerable<Appointment> query = appointments;
+
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var search = searchTerm.Trim();
+
+                query = query.Where(a =>
+                    $"{a.Patient.FirstName} {a.Patient.LastName}"
+                        .Contains(search,
+                            StringComparison.OrdinalIgnoreCase) ||
+
+                    (a.Doctor.User.FullName ?? "")
+                        .Contains(search,
+                            StringComparison.OrdinalIgnoreCase) ||
+
+                    $"APT-{a.Id:D4}"
+                        .Contains(search,
+                            StringComparison.OrdinalIgnoreCase) ||
+
+                    a.Id.ToString() == search);
+            }
+
+            if (Enum.TryParse<AppointmentStatus>(
+                    selectedStatus, out var status))
+            {
+                query = query.Where(a =>
+                    a.Status == status);
+            }
+
+            if (selectedDate.HasValue)
+            {
+                query = query.Where(a =>
+                    a.StartTime.Date ==
+                    selectedDate.Value.Date);
+            }
+
+            if (selectedPeriod == "Upcoming")
+            {
+                query = query.Where(a =>
+                    a.StartTime >= HospitalNow &&
+                    (a.Status == AppointmentStatus.Pending ||
+                     a.Status == AppointmentStatus.Confirmed));
+            }
+            else if (selectedPeriod == "Past")
+            {
+                query = query.Where(a =>
+                    a.StartTime < HospitalNow);
+            }
+
+            return sortOrder == "Oldest"
+                ? query.OrderBy(a => a.StartTime)
+                : query.OrderByDescending(a => a.StartTime);
+        }
+    }
+
+    private IEnumerable<Appointment> PagedAppointments =>
+        FilteredAppointments
+            .Skip((currentPage - 1) * PageSize)
+            .Take(PageSize);
+
+    private int TotalPages =>
+        Math.Max(1,
+            (int)Math.Ceiling(
+                FilteredAppointments.Count() /
+                (double)PageSize));
+
+    private bool CanModify(Appointment appointment)
+    {
+        if (!isStaff && !isPatient)
+            return false;
+
+        if (appointment.Status != AppointmentStatus.Pending &&
+            appointment.Status != AppointmentStatus.Confirmed)
+        {
+            return false;
+        }
+
+        return isStaff ||
+               appointment.StartTime > HospitalNow;
+    }
+
+    private void ResetPage()
+    {
+        currentPage = 1;
+    }
+
+    private void ResetFilters()
+    {
+        searchTerm = "";
+        selectedStatus = "";
+        selectedDate = null;
+        selectedPeriod = "All";
+        sortOrder = "Newest";
+
+        currentPage = 1;
+    }
+
+    private void PreviousPage()
+    {
+        if (currentPage > 1)
+            currentPage--;
+    }
+
+    private void NextPage()
+    {
+        if (currentPage < TotalPages)
+            currentPage++;
+    }
+
+    private void ViewDetails(Appointment appointment)
+    {
+        selectedAppointment = appointment;
+    }
+
+    private void CloseDetails()
+    {
+        selectedAppointment = null;
+    }
+
+    private void RequestAction(
+        Appointment appointment,
+        string action)
+    {
+        actionAppointment = appointment;
+        pendingAction = action;
+        cancellationReason = "";
+
+        errorMessage = "";
+        successMessage = "";
+    }
+
+    private void CloseAction()
+    {
+        actionAppointment = null;
+        pendingAction = "";
+        cancellationReason = "";
+    }
+
+    private async Task ExecuteActionAsync()
+    {
+        if (actionAppointment is null || isBusy)
+            return;
+
+        isBusy = true;
+
+        errorMessage = "";
+        successMessage = "";
+
+        try
+        {
+            var id = actionAppointment.Id;
+
+            switch (pendingAction)
+            {
+                case ConfirmAction:
+
+                    await AppointmentService.ConfirmAsync(id);
+
+                    successMessage =
+                        "Appointment confirmed successfully.";
+
+                    break;
+
+                case CancelAction:
+
+                    await AppointmentService.CancelAsync(
+                        id, cancellationReason);
+
+                    successMessage =
+                        "Appointment cancelled successfully.";
+
+                    break;
+
+                case NoShowAction:
+
+                    await AppointmentService.MarkNoShowAsync(id);
+
+                    successMessage =
+                        "Appointment marked as no-show.";
+
+                    break;
+
+                default:
+
+                    throw new ValidationException(
+                        "Invalid appointment action.");
+            }
+
+            CloseAction();
+
+            await LoadAppointmentsAsync();
+        }
+        catch (ValidationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage =
+                "You are not authorised to perform this action.";
+        }
+        catch (Exception)
+        {
+            errorMessage =
+                "Unable to update the appointment. Please try again.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private static string StatusLabel(AppointmentStatus status)
+    {
+        return status == AppointmentStatus.NoShow
+            ? "No-show"
+            : status.ToString();
+    }
+
+    private static string StatusClass(AppointmentStatus status)
+    {
+        return status switch
+        {
+            AppointmentStatus.Pending =>
+                "bg-warning text-dark",
+
+            AppointmentStatus.Confirmed =>
+                "bg-primary",
+
+            AppointmentStatus.Completed =>
+                "bg-success",
+
+            AppointmentStatus.Cancelled =>
+                "bg-danger",
+
+            AppointmentStatus.NoShow =>
+                "bg-secondary",
+
+            _ => "bg-secondary"
+        };
+    }
+}
